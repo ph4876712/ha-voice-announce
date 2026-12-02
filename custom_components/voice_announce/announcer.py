@@ -207,17 +207,18 @@ class Announcer:
         ext, mime = audio.sniff_extension(raw, content_type)
         use_chime = self._chime(chime)
         separate_chime = False
-        if use_chime:
-            merged = audio.prepend_chime(raw)
-            if merged is not None:
-                raw, ext, mime = merged, "wav", "audio/wav"
-            else:
-                separate_chime = True
-        mp3 = await self._to_mp3(raw)
+        # Bevorzugt: Gong + Stimme mit ffmpeg zu EINER MP3 zusammenfuegen (ein Clip fuer Sonos)
+        mp3 = await self._to_mp3(raw, with_chime=use_chime)
         if mp3 is not None:
             raw, ext, mime = mp3, "mp3", "audio/mpeg"
         else:
             _LOGGER.warning("Aufnahme (%s, %s Bytes) wird ohne Umwandlung abgespielt", ext, len(raw))
+            if use_chime:
+                merged = audio.prepend_chime(raw)
+                if merged is not None:
+                    raw, ext, mime = merged, "wav", "audio/wav"
+                else:
+                    separate_chime = True
         token = self.clips.add(raw, mime, ext)
         self.clips.remember_last(token)
         await self._announce(
@@ -261,14 +262,16 @@ class Announcer:
         )
 
     # ---------- audio conversion ----------
-    async def _to_mp3(self, raw: bytes) -> bytes | None:
-        """Convert any recording to 44.1 kHz MP3 - the format every Sonos plays.
+    async def _to_mp3(self, raw: bytes, with_chime: bool = False) -> bytes | None:
+        """Convert a recording to 44.1 kHz mono MP3 - the format every Sonos plays.
 
-        Uses the ffmpeg binary that ships with Home Assistant. Returns None if
-        ffmpeg is missing or fails (then the original file is played).
+        With with_chime the built-in chime is put in front, so the speakers get one
+        single clip. The voice is loudness-normalised. Uses the ffmpeg binary that
+        ships with Home Assistant; returns None if ffmpeg is missing or fails.
         """
-        if raw[:3] == b"ID3" or (len(raw) > 1 and raw[0] == 0xFF and raw[1] & 0xE0 == 0xE0):
-            return None  # ist schon MP3
+        is_mp3 = raw[:3] == b"ID3" or (len(raw) > 1 and raw[0] == 0xFF and raw[1] & 0xE0 == 0xE0)
+        if is_mp3 and not with_chime:
+            return None
         binary = "ffmpeg"
         try:
             from homeassistant.components.ffmpeg import get_ffmpeg_manager
@@ -276,33 +279,51 @@ class Announcer:
             binary = get_ffmpeg_manager(self.hass).binary
         except Exception:  # noqa: BLE001 - ffmpeg-Integration nicht geladen
             pass
-        # MP4 aus iOS hat den Index oft am Dateiende -> ueber eine Temp-Datei lesen, nicht per Pipe
         import tempfile
 
+        # Ueber Temp-Dateien statt Pipe: MP4 aus iOS hat den Index oft am Dateiende
         fd, path = tempfile.mkstemp(prefix="voice_announce_")
+        chime_path = None
+        cmd = [binary, "-hide_banner", "-loglevel", "error"]
         try:
             await self.hass.async_add_executor_job(_write_file, fd, raw)
+            if with_chime:
+                cfd, chime_path = tempfile.mkstemp(prefix="voice_announce_chime_", suffix=".wav")
+                await self.hass.async_add_executor_job(_write_file, cfd, audio.chime_wav(44100))
+                cmd += [
+                    "-i", chime_path, "-i", path, "-filter_complex",
+                    "[0:a]aformat=sample_rates=44100:channel_layouts=mono[c];"
+                    "[1:a]aformat=sample_rates=44100:channel_layouts=mono,"
+                    "loudnorm=I=-16:TP=-1.5:LRA=11,aresample=44100[v];"
+                    "[c][v]concat=n=2:v=0:a=1[out]",
+                    "-map", "[out]",
+                ]
+            else:
+                cmd += ["-i", path, "-af", "loudnorm=I=-16:TP=-1.5:LRA=11,aresample=44100", "-ac", "1"]
+            cmd += ["-ar", "44100", "-b:a", "128k", "-f", "mp3", "pipe:1"]
             proc = await asyncio.create_subprocess_exec(
-                binary, "-hide_banner", "-loglevel", "error", "-i", path,
-                "-ac", "1", "-ar", "44100", "-b:a", "128k", "-f", "mp3", "pipe:1",
+                *cmd,
                 stdin=asyncio.subprocess.DEVNULL,
                 stdout=asyncio.subprocess.PIPE,
                 stderr=asyncio.subprocess.PIPE,
             )
             out, err = await asyncio.wait_for(proc.communicate(), timeout=30)
         except (OSError, asyncio.TimeoutError) as exc:
-            _LOGGER.warning("ffmpeg nicht nutzbar, spiele Original ab: %s", exc)
+            _LOGGER.warning("ffmpeg nicht nutzbar (%s): %s", binary, exc)
             return None
         finally:
             await self.hass.async_add_executor_job(_remove_file, path)
+            if chime_path:
+                await self.hass.async_add_executor_job(_remove_file, chime_path)
         if proc.returncode != 0 or not out:
-            _LOGGER.warning("ffmpeg-Umwandlung fehlgeschlagen: %s", err.decode(errors="ignore")[:300])
+            _LOGGER.warning("ffmpeg-Umwandlung fehlgeschlagen: %s", err.decode(errors="ignore")[:500])
             return None
+        _LOGGER.debug("Aufnahme umgewandelt: %s -> %s Bytes MP3 (Gong: %s)", len(raw), len(out), with_chime)
         return out
 
     async def async_prepare(self) -> None:
         """Convert the built-in chime to MP3 once at startup."""
-        mp3 = await self._to_mp3(audio.chime_wav(CHIME_RATE))
+        mp3 = await self._to_mp3(audio.chime_wav(CHIME_RATE), with_chime=False)
         if mp3 is not None:
             self._chime_token = self.clips.add(mp3, "audio/mpeg", "mp3", ttl=10 * 365 * 24 * 3600)
 

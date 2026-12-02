@@ -136,5 +136,30 @@ async def test_real_m4a_converted_to_mp3(hass, hass_client):
     with patch("custom_components.voice_announce.announcer.asyncio.sleep"):
         r = await client.post("/api/voice_announce/upload", data=data, headers={"Content-Type": "audio/mp4"})
     assert r.status == 200, await r.text()
-    assert calls[-1].data["media_content_id"].endswith(".mp3")
-    assert calls[0].data["media_content_id"].endswith(".mp3")  # Gong ebenfalls MP3
+    assert len(calls) == 1  # Gong + Stimme in EINER MP3
+    assert calls[0].data["media_content_id"].endswith(".mp3")
+
+
+async def test_fragmented_ios_mp4(hass, hass_client):
+    """iOS-MediaRecorder liefert fragmentiertes MP4 - muss trotzdem zu einer MP3 werden."""
+    import subprocess, tempfile, os
+    await _setup(hass, chime=True)
+    calls = async_mock_service(hass, "media_player", "play_media")
+    path = tempfile.mktemp(suffix=".mp4")
+    subprocess.run(["ffmpeg", "-loglevel", "error", "-f", "lavfi", "-i", "sine=frequency=300:duration=2.6",
+                    "-c:a", "aac", "-b:a", "192k", "-movflags", "frag_keyframe+empty_moov+default_base_moof",
+                    "-f", "mp4", path], check=True)
+    data = open(path, "rb").read(); os.remove(path)
+    client = await hass_client()
+    r = await client.post("/api/voice_announce/upload?entity_id=media_player.wohnzimmer", data=data,
+                          headers={"Content-Type": "audio/mp4"})
+    assert r.status == 200, await r.text()
+    assert len(calls) == 1
+    url = calls[0].data["media_content_id"]
+    assert url.endswith(".mp3")
+    body = await (await client.get(url.split(":8123", 1)[1])).read()
+    # Dauer pruefen: Gong (~1.85 s) + Stimme (~2.6 s)
+    p = tempfile.mktemp(suffix=".mp3"); open(p, "wb").write(body)
+    dur = float(subprocess.run(["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", p],
+                               capture_output=True, text=True).stdout.strip()); os.remove(p)
+    assert 4.0 < dur < 5.2, dur

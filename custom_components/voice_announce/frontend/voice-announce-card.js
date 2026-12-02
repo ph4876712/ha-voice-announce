@@ -12,6 +12,7 @@
  */
 
 const TARGET_RATE = 24000;
+const CARD_VERSION = "0.1.4";
 
 class VoiceAnnounceCard extends HTMLElement {
   setConfig(config) {
@@ -76,6 +77,8 @@ class VoiceAnnounceCard extends HTMLElement {
                box-shadow: 0 2px 6px rgba(0,0,0,.25); transition: transform .1s, background .2s; }
         .ptt.rec { background: var(--error-color, #db4437); transform: scale(1.08); }
         .ptt:disabled { opacity: .5; }
+        .ver { position: absolute; right: 12px; top: 8px; font-size: 10px; opacity: .4; }
+        ha-card { position: relative; }
         .status { min-height: 1.4em; font-size: .9em; color: var(--secondary-text-color); text-align: center; }
         .text { display: flex; gap: 8px; margin-top: 16px; }
         .text input { flex: 1; padding: 10px; border-radius: 8px; border: 1px solid var(--divider-color);
@@ -84,6 +87,7 @@ class VoiceAnnounceCard extends HTMLElement {
                        background: var(--primary-color); color: var(--text-primary-color, #fff); }
       </style>
       <ha-card>
+        <div class="ver">v${CARD_VERSION}</div>
         ${this._config.title ? `<div class="title">${this._config.title}</div>` : ""}
         <div class="chips"></div>
         <div class="ptt-wrap">
@@ -169,22 +173,20 @@ class VoiceAnnounceCard extends HTMLElement {
   }
 
   // ---------- Push-to-talk ----------
-  // Das Mikrofon wird einmal geoeffnet und dann wiederverwendet: Die iOS-WebView
-  // haengt, wenn getUserMedia nach dem Stoppen der Spuren erneut aufgerufen wird.
-  // Nach MIC_IDLE_MS ohne Benutzung (oder wenn die Seite in den Hintergrund geht)
-  // wird es wieder freigegeben.
+  // Das Mikrofon wird einmal geoeffnet und wiederverwendet (die iOS-WebView haengt,
+  // wenn getUserMedia erneut aufgerufen wird). Aufgenommen wird bevorzugt mit
+  // MediaRecorder (iOS: AAC/MP4), sonst per Web Audio als WAV. Der Server wandelt
+  // alles in MP3 um. Freigabe nach 60 s ohne Benutzung oder im Hintergrund.
+  _micAlive() {
+    return this._mic && this._mic.stream.getAudioTracks().some((t) => t.readyState === "live");
+  }
+
   async _openMic() {
-    if (this._mic && this._mic.stream.getAudioTracks().some((t) => t.readyState === "live")) {
-      if (this._mic.ctx.state !== "running") this._mic.ctx.resume().catch(() => {});
-      return this._mic;
-    }
+    if (this._micAlive()) return this._mic;
     this._closeMic();
     const media = navigator.mediaDevices.getUserMedia({
       audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
     });
-    const AC = window.AudioContext || window.webkitAudioContext;
-    const ctx = new AC();
-    ctx.resume().catch(() => {}); // nicht abwarten, haengt in manchen WebViews
     let stream;
     try {
       stream = await Promise.race([
@@ -193,16 +195,20 @@ class VoiceAnnounceCard extends HTMLElement {
           "keine Antwort – App neu starten bzw. iOS-Einstellungen → Home Assistant → Mikrofon prüfen")), 8000)),
       ]);
     } catch (err) {
-      media.then((s) => s.getTracks().forEach((t) => t.stop())).catch(() => {});
-      try { ctx.close(); } catch (e) {}
+      media.then((st) => st.getTracks().forEach((t) => t.stop())).catch(() => {});
       throw err;
     }
-    const source = ctx.createMediaStreamSource(stream);
-    const proc = ctx.createScriptProcessor(4096, 1, 1);
-    const mic = { stream, ctx, source, proc, sink: null };
-    proc.onaudioprocess = (e) => { if (mic.sink) mic.sink.push(new Float32Array(e.inputBuffer.getChannelData(0))); };
-    source.connect(proc);
-    proc.connect(ctx.destination);
+    const mic = { stream, mode: window.MediaRecorder ? "mr" : "wa" };
+    if (mic.mode === "wa") {
+      const AC = window.AudioContext || window.webkitAudioContext;
+      mic.ctx = new AC();
+      mic.ctx.resume().catch(() => {});
+      mic.source = mic.ctx.createMediaStreamSource(stream);
+      mic.proc = mic.ctx.createScriptProcessor(4096, 1, 1);
+      mic.proc.onaudioprocess = (e) => { if (mic.sink) mic.sink.push(new Float32Array(e.inputBuffer.getChannelData(0))); };
+      mic.source.connect(mic.proc);
+      mic.proc.connect(mic.ctx.destination);
+    }
     this._mic = mic;
     if (!this._visHandler) {
       this._visHandler = () => { if (document.hidden && !this._rec) this._closeMic(); };
@@ -216,10 +222,10 @@ class VoiceAnnounceCard extends HTMLElement {
     const mic = this._mic;
     this._mic = null;
     if (!mic) return;
-    try { mic.proc.disconnect(); } catch (e) {}
-    try { mic.source.disconnect(); } catch (e) {}
+    try { mic.proc && mic.proc.disconnect(); } catch (e) {}
+    try { mic.source && mic.source.disconnect(); } catch (e) {}
     try { mic.stream.getTracks().forEach((t) => t.stop()); } catch (e) {}
-    try { mic.ctx.close(); } catch (e) {}
+    try { mic.ctx && mic.ctx.close(); } catch (e) {}
   }
 
   _scheduleIdleClose() {
@@ -243,7 +249,7 @@ class VoiceAnnounceCard extends HTMLElement {
     const rec = { chunks: [], released: false, started: Date.now(), live: false };
     this._rec = rec;
     this._root.querySelector(".ptt").classList.add("rec");
-    if (!this._mic) this._status("Mikrofon wird geöffnet …");
+    if (!this._micAlive()) this._status("Mikrofon wird geöffnet …");
     try {
       const mic = await this._openMic();
       if (rec.released) {
@@ -252,10 +258,19 @@ class VoiceAnnounceCard extends HTMLElement {
         this._scheduleIdleClose();
         return this._status("Bereit – Taste gedrückt halten, während du sprichst");
       }
-      rec.rate = mic.ctx.sampleRate;
+      rec.mode = mic.mode;
+      if (mic.mode === "mr") {
+        rec.mr = new MediaRecorder(mic.stream);
+        rec.mr.ondataavailable = (e) => { if (e.data && e.data.size) rec.chunks.push(e.data); };
+        rec.done = new Promise((res) => { rec.mr.onstop = res; });
+        rec.mr.start(250);
+      } else {
+        if (mic.ctx.state !== "running") mic.ctx.resume().catch(() => {});
+        rec.rate = mic.ctx.sampleRate;
+        mic.sink = rec.chunks;
+      }
       rec.started = Date.now();
       rec.live = true;
-      mic.sink = rec.chunks;
       this._tick(rec);
     } catch (err) {
       this._closeMic();
@@ -279,13 +294,28 @@ class VoiceAnnounceCard extends HTMLElement {
     rec.released = true;
     if (!rec.live) return; // Mikrofon war noch nicht offen
     this._rec = null;
-    if (this._mic) this._mic.sink = null;
     this._resetButton();
     this._scheduleIdleClose();
     const duration = (Date.now() - rec.started) / 1000;
+    let blob;
+    if (rec.mode === "mr") {
+      try { rec.mr.stop(); } catch (e) {}
+      await Promise.race([rec.done, new Promise((r) => setTimeout(r, 2000))]);
+      blob = new Blob(rec.chunks, { type: rec.mr.mimeType || "audio/mp4" });
+    } else {
+      if (this._mic) this._mic.sink = null;
+      const samples = merge(rec.chunks);
+      if (!samples.length) {
+        return this._status(`Keine Audiodaten empfangen (Web Audio, ${this._mic?.ctx?.state}) – bitte melden`);
+      }
+      blob = encodeWav(downsample(samples, rec.rate, TARGET_RATE), TARGET_RATE);
+    }
     if (duration < 0.5) return this._status("Zu kurz – Taste gedrückt halten, während du sprichst");
-    const wav = encodeWav(downsample(merge(rec.chunks), rec.rate, TARGET_RATE), TARGET_RATE);
-    await this._upload(wav);
+    if (blob.size < 1000) {
+      return this._status(`Aufnahme leer (${blob.size} Bytes, ${rec.mode}) – bitte melden`);
+    }
+    this._lastInfo = `${duration.toFixed(1)} s, ${Math.round(blob.size / 1024)} KB, ${rec.mode === "mr" ? (blob.type || "mr") : "wav"}`;
+    await this._upload(blob);
   }
 
   _resetButton() {
@@ -297,7 +327,7 @@ class VoiceAnnounceCard extends HTMLElement {
     if (this._config.volume != null) params.set("volume", this._config.volume);
     if (this._config.chime != null) params.set("chime", this._config.chime ? "1" : "0");
     const path = `/api/voice_announce/upload?${params}`;
-    const init = { method: "POST", headers: { "Content-Type": "audio/wav" }, body: wav };
+    const init = { method: "POST", headers: { "Content-Type": (wav.type || "audio/wav").split(";")[0] }, body: wav };
     this._status("Sende …");
     try {
       let resp;
@@ -312,7 +342,7 @@ class VoiceAnnounceCard extends HTMLElement {
         try { msg = (await resp.json()).message || msg; } catch (e) {}
         throw new Error(msg);
       }
-      this._status("Gesendet ✓");
+      this._status(`Gesendet ✓ (${this._lastInfo || ""})`);
     } catch (err) {
       this._status("Fehler: " + (err.message || err));
     }

@@ -122,3 +122,19 @@ async def test_m4a_upload_plays_separate_chime(hass, hass_client):
     assert r.status == 200
     assert len(calls) == 2
     assert calls[1].data["media_content_id"].endswith(".m4a")
+
+
+async def test_real_m4a_converted_to_mp3(hass, hass_client):
+    import subprocess, tempfile, os
+    await _setup(hass, chime=True)
+    calls = async_mock_service(hass, "media_player", "play_media")
+    path = tempfile.mktemp(suffix=".m4a")
+    subprocess.run(["ffmpeg", "-loglevel", "error", "-f", "lavfi", "-i", "sine=frequency=440:duration=1.5",
+                    "-c:a", "aac", path], check=True)
+    data = open(path, "rb").read(); os.remove(path)
+    client = await hass_client()
+    with patch("custom_components.voice_announce.announcer.asyncio.sleep"):
+        r = await client.post("/api/voice_announce/upload", data=data, headers={"Content-Type": "audio/mp4"})
+    assert r.status == 200, await r.text()
+    assert calls[-1].data["media_content_id"].endswith(".mp3")
+    assert calls[0].data["media_content_id"].endswith(".mp3")  # Gong ebenfalls MP3

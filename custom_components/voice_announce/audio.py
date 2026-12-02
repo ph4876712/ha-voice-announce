@@ -125,6 +125,8 @@ def sniff_extension(raw: bytes, content_type: str | None) -> tuple[str, str]:
         return "m4a", "audio/mp4"
     if raw[:4] == b"fLaC":
         return "flac", "audio/flac"
+    if raw[:4] == b"\x1aE\xdf\xa3":
+        return "webm", "audio/webm"
     if raw[:4] == b"OggS":
         return "ogg", "audio/ogg"
     mapping = {

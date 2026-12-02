@@ -36,6 +36,20 @@ CHIME_RATE = 24000
 CHIME_PAUSE = 0.35  # kleine Luft zwischen Gong und Ansage
 
 
+def _write_file(fd: int, data: bytes) -> None:
+    with open(fd, "wb") as fh:
+        fh.write(data)
+
+
+def _remove_file(path: str) -> None:
+    try:
+        import os
+
+        os.remove(path)
+    except OSError:
+        pass
+
+
 def _language_candidates(language: str | None) -> list[str | None]:
     """'de_DE' -> ['de_DE', 'de-DE', 'de-de', 'de', None]; None -> [None]."""
     if not language:
@@ -202,6 +216,8 @@ class Announcer:
         mp3 = await self._to_mp3(raw)
         if mp3 is not None:
             raw, ext, mime = mp3, "mp3", "audio/mpeg"
+        else:
+            _LOGGER.warning("Aufnahme (%s, %s Bytes) wird ohne Umwandlung abgespielt", ext, len(raw))
         token = self.clips.add(raw, mime, ext)
         self.clips.remember_last(token)
         await self._announce(
@@ -260,18 +276,25 @@ class Announcer:
             binary = get_ffmpeg_manager(self.hass).binary
         except Exception:  # noqa: BLE001 - ffmpeg-Integration nicht geladen
             pass
+        # MP4 aus iOS hat den Index oft am Dateiende -> ueber eine Temp-Datei lesen, nicht per Pipe
+        import tempfile
+
+        fd, path = tempfile.mkstemp(prefix="voice_announce_")
         try:
+            await self.hass.async_add_executor_job(_write_file, fd, raw)
             proc = await asyncio.create_subprocess_exec(
-                binary, "-hide_banner", "-loglevel", "error", "-i", "pipe:0",
+                binary, "-hide_banner", "-loglevel", "error", "-i", path,
                 "-ac", "1", "-ar", "44100", "-b:a", "128k", "-f", "mp3", "pipe:1",
-                stdin=asyncio.subprocess.PIPE,
+                stdin=asyncio.subprocess.DEVNULL,
                 stdout=asyncio.subprocess.PIPE,
                 stderr=asyncio.subprocess.PIPE,
             )
-            out, err = await asyncio.wait_for(proc.communicate(raw), timeout=30)
+            out, err = await asyncio.wait_for(proc.communicate(), timeout=30)
         except (OSError, asyncio.TimeoutError) as exc:
             _LOGGER.warning("ffmpeg nicht nutzbar, spiele Original ab: %s", exc)
             return None
+        finally:
+            await self.hass.async_add_executor_job(_remove_file, path)
         if proc.returncode != 0 or not out:
             _LOGGER.warning("ffmpeg-Umwandlung fehlgeschlagen: %s", err.decode(errors="ignore")[:300])
             return None

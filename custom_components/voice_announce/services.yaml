@@ -25,7 +25,7 @@ say:
         entity:
           domain: tts
     language:
-      example: "de_DE"
+      example: "de"
       selector:
         text:
 

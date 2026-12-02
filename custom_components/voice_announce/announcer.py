@@ -36,6 +36,22 @@ CHIME_RATE = 24000
 CHIME_PAUSE = 0.35  # kleine Luft zwischen Gong und Ansage
 
 
+def _language_candidates(language: str | None) -> list[str | None]:
+    """'de_DE' -> ['de_DE', 'de-DE', 'de-de', 'de', None]; None -> [None]."""
+    if not language:
+        return [None]
+    base = language.replace("-", "_").split("_")[0].lower()
+    candidates = [language, language.replace("_", "-"), language.replace("_", "-").lower(), base]
+    if "_" not in language and "-" not in language:
+        candidates.append(f"{base}_{base.upper()}")  # 'de' -> 'de_DE' fuer Piper
+    seen: list[str | None] = []
+    for c in candidates:
+        if c not in seen:
+            seen.append(c)
+    seen.append(None)
+    return seen
+
+
 @dataclass
 class Clip:
     data: bytes
@@ -141,10 +157,21 @@ class Announcer:
             if not engines:
                 raise HomeAssistantError("Keine TTS-Engine gefunden (z. B. Piper einrichten)")
             engine = engines[0]
-        language = language or self._opts.get(CONF_LANGUAGE) or None
-        media_id = generate_media_source_id(
-            self.hass, message, engine=engine, language=language, cache=True
-        )
+        language = (language or self._opts.get(CONF_LANGUAGE) or "").strip() or None
+        media_id = None
+        last_err: Exception | None = None
+        # Engines nutzen unterschiedliche Sprachcodes (Google: "de", Piper: "de_DE").
+        # Deshalb mehrere Schreibweisen probieren, zuletzt die Standardsprache der Engine.
+        for lang in _language_candidates(language):
+            try:
+                media_id = generate_media_source_id(
+                    self.hass, message, engine=engine, language=lang, cache=True
+                )
+                break
+            except Exception as err:  # noqa: BLE001 - vol.Invalid oder HomeAssistantError
+                last_err = err
+        if media_id is None:
+            raise HomeAssistantError(f"TTS-Engine {engine} lehnt die Ansage ab: {last_err}")
         await self._announce(
             media_id,
             targets,

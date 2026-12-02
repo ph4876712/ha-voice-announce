@@ -9,7 +9,7 @@
           "volume": "Announcement volume",
           "chime": "Chime before every announcement",
           "tts_engine": "TTS engine (empty = first found)",
-          "language": "TTS language, e.g. de_DE (optional)"
+          "language": "TTS language, e.g. de (Google) or de_DE (Piper)"
         }
       }
     },
@@ -26,7 +26,7 @@
           "volume": "Announcement volume",
           "chime": "Chime before every announcement",
           "tts_engine": "TTS engine (empty = first found)",
-          "language": "TTS language, e.g. de_DE (optional)"
+          "language": "TTS language, e.g. de (Google) or de_DE (Piper)"
         }
       }
     }

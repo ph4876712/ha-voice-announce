@@ -9,7 +9,7 @@
           "volume": "Ansage-Lautstärke",
           "chime": "Gong vor jeder Ansage",
           "tts_engine": "TTS-Engine (leer = erste gefundene)",
-          "language": "TTS-Sprache, z. B. de_DE (optional)"
+          "language": "TTS-Sprache, z. B. de (Google) oder de_DE (Piper)"
         }
       }
     },
@@ -26,7 +26,7 @@
           "volume": "Ansage-Lautstärke",
           "chime": "Gong vor jeder Ansage",
           "tts_engine": "TTS-Engine (leer = erste gefundene)",
-          "language": "TTS-Sprache, z. B. de_DE (optional)"
+          "language": "TTS-Sprache, z. B. de (Google) oder de_DE (Piper)"
         }
       }
     }
@@ -46,7 +46,7 @@
         },
         "language": {
           "name": "Sprache",
-          "description": "z. B. de_DE"
+          "description": "z. B. de (Google) oder de_DE (Piper)"
         },
         "entity_id": {
           "name": "Lautsprecher",

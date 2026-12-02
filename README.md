@@ -1,0 +1,147 @@
+# Voice Announce für Home Assistant
+
+Push-to-talk und Text-Ansagen auf Sonos (und andere Mediaplayer), nutzbar im Dashboard, per Kurzbefehl, von der Uhr und in Automationen.
+
+- **Push-to-talk-Karte:** Raum wählen, Taste halten, sprechen, loslassen.
+- **Text ansagen:** per Karte oder mit der Aktion `voice_announce.say` (TTS, z. B. Piper).
+- **Audio ansagen:** mit `voice_announce.play` (MP3, Media-Source oder URL).
+- **Wiederholen:** `voice_announce.replay_last` spielt die letzte Sprachnachricht noch einmal ab.
+- **Gong** vor jeder Ansage. Er ist eingebaut und wird bei Sprachnachrichten direkt vor die Aufnahme geschnitten.
+- **Feste Ansage-Lautstärke.** Musik läuft leiser weiter und ist danach wieder so laut wie vorher (Sonos-Announce-Modus).
+- **Ereignisse** `voice_announce_sent` und `voice_announce_failed` für Automationen.
+- Keine Cloud und kein ffmpeg. Aufnahmen liegen nur kurz im Arbeitsspeicher von HA.
+
+## Installation
+
+**HACS:** Menü ⋮ → Benutzerdefinierte Repositories → `https://github.com/ph4876712/ha-voice-announce`, Typ *Integration* → „Voice Announce“ installieren → HA neu starten.
+
+**Manuell:** Den Ordner `custom_components/voice_announce` nach `/config/custom_components/` kopieren und HA neu starten.
+
+Danach unter Einstellungen → Geräte & Dienste → *Integration hinzufügen* → **Voice Announce** einrichten. Dort legst du fest:
+
+- Standard-Lautsprecher
+- Ansage-Lautstärke
+- ob ein Gong kommt
+- TTS-Engine und Sprache
+
+### Voraussetzungen
+
+| Punkt | Warum |
+|---|---|
+| **Interne URL** unter Einstellungen → System → Netzwerk, z. B. `http://192.168.178.x:8123` | Die Sonos-Lautsprecher holen die Aufnahme bei HA ab. |
+| HA-Container im **Host-Netzwerk** | Sonos und HA müssen sich direkt erreichen. |
+| Dashboard über **HTTPS** (z. B. Tailscale Serve) | Browser und die HA-App geben das Mikrofon nur über HTTPS frei. |
+| TCP-Port **1443** von HA zu den Sonos-Lautsprechern offen | Darüber laufen Sonos-Ansagen mit Lautstärke. |
+| Sonos **S2** | Nur S2 legt die Ansage über laufende Musik. S1-Geräte pausieren die Musik dafür. |
+
+## Dashboard-Karte
+
+```yaml
+type: custom:voice-announce-card
+title: Durchsage
+entities:            # optional; ohne Angabe: alle Mediaplayer mit Label „sonos“
+  - media_player.wohnzimmer
+  - entity: media_player.flur_og
+    name: Flur
+show_text: true      # Textfeld für TTS
+volume: 40           # optional, sonst Integrations-Standard
+chime: true          # optional
+max_seconds: 120
+```
+
+Die Karte wird von der Integration automatisch mitgeladen. Eine Ressource musst du nicht anlegen.
+
+## Aktionen in Automationen
+
+```yaml
+action: voice_announce.say
+data:
+  message: "Die Waschmaschine ist fertig."
+  entity_id: [media_player.kuche, media_player.buro]
+  volume: 35          # optional
+  chime: true         # optional
+```
+
+```yaml
+action: voice_announce.play
+data:
+  media_content_id: media-source://media_source/local/klingel.mp3
+  entity_id: media_player.wohnzimmer
+```
+
+```yaml
+action: voice_announce.replay_last
+data:
+  entity_id: media_player.lounge
+```
+
+Ereignisse, z. B. für eine Push-Benachrichtigung bei einem Fehler:
+
+```yaml
+triggers:
+  - trigger: event
+    event_type: voice_announce_failed
+actions:
+  - action: notify.mobile_app_iphone
+    data:
+      message: "Ansage fehlgeschlagen: {{ trigger.event.data.error }}"
+```
+
+Im Ereignis stehen `kind` (`voice`, `tts`, `media` oder `replay`), `entity_id`, `volume`, `source` und bei TTS zusätzlich `message`.
+
+## Upload-API (für Kurzbefehle und Hardware)
+
+`POST /api/voice_announce/upload`, mit Long-Lived Token als `Authorization: Bearer …`. Die Audiodatei steht im Body, als WAV, MP3 oder M4A, roh oder als Formular-Datei.
+
+Optionale Query-Parameter:
+
+- `entity_id`: kommagetrennt
+- `volume`: 0–100
+- `chime`: 1 oder 0
+- `source`: freier Text für das Ereignis
+
+## iPhone und Apple Watch
+
+**Text von der Uhr per Diktat:** Kurzbefehl mit „Text diktieren“ → „Inhalte von URL abrufen“
+
+- URL: `https://<deine-ha-adresse>/api/services/voice_announce/say`
+- Methode: POST
+- Header: `Authorization: Bearer <TOKEN>`
+- JSON-Body: `message` = *Diktierter Text*, `entity_id` = `media_player.wohnzimmer`
+
+Unter „Auf Apple Watch anzeigen“ wird der Kurzbefehl auch auf der Uhr angeboten.
+
+**Eigene Stimme vom iPhone:** Kurzbefehl mit „Audio aufnehmen“ → „Inhalte von URL abrufen“
+
+- URL: `https://<deine-ha-adresse>/api/voice_announce/upload?entity_id=media_player.wohnzimmer`
+- Methode: POST
+- Body: *Datei* = Aufnahme
+
+Den Kurzbefehl kannst du auf die Aktionstaste legen.
+
+## Garmin (z. B. Venu 4)
+
+Connect-IQ-Apps haben keinen Zugriff aufs Mikrofon. Freies Sprechen geht deshalb nicht, aber feste Ansagen. Dafür legst du Skripte an und löst sie mit der Connect-IQ-App „Home Assistant“ aus:
+
+```yaml
+script:
+  durchsage_essen:
+    alias: "Durchsage – Essen ist fertig"
+    sequence:
+      - action: voice_announce.say
+        data:
+          message: "Das Essen ist fertig!"
+  durchsage_wiederholen:
+    alias: "Durchsage – letzte wiederholen"
+    sequence:
+      - action: voice_announce.replay_last
+```
+
+## Entwicklung
+
+```bash
+pip install pytest-homeassistant-custom-component mutagen ha-ffmpeg
+pytest
+```
+
+Lizenz: MIT

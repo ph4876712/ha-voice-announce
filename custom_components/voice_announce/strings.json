@@ -1,0 +1,102 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Voice Announce",
+        "description": "Defaults for announcements.",
+        "data": {
+          "default_targets": "Default speakers",
+          "volume": "Announcement volume",
+          "chime": "Chime before every announcement",
+          "tts_engine": "TTS engine (empty = first found)",
+          "language": "TTS language, e.g. de_DE (optional)"
+        }
+      }
+    },
+    "abort": {
+      "single_instance_allowed": "Already configured."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Voice Announce",
+        "data": {
+          "default_targets": "Default speakers",
+          "volume": "Announcement volume",
+          "chime": "Chime before every announcement",
+          "tts_engine": "TTS engine (empty = first found)",
+          "language": "TTS language, e.g. de_DE (optional)"
+        }
+      }
+    }
+  },
+  "services": {
+    "say": {
+      "name": "Say text",
+      "description": "Speak a text as announcement.",
+      "fields": {
+        "message": {
+          "name": "Message",
+          "description": "What to say."
+        },
+        "tts_engine": {
+          "name": "TTS-Engine",
+          "description": "Overrides the default engine."
+        },
+        "language": {
+          "name": "Language",
+          "description": "e.g. en_US"
+        },
+        "entity_id": {
+          "name": "Speakers",
+          "description": "Target media players. Empty = default speakers."
+        },
+        "volume": {
+          "name": "Volume",
+          "description": "Announcement volume in percent."
+        },
+        "chime": {
+          "name": "Chime",
+          "description": "Play a chime before the announcement."
+        }
+      }
+    },
+    "play": {
+      "name": "Play audio",
+      "description": "Play an audio file as announcement.",
+      "fields": {
+        "media_content_id": {
+          "name": "Media ID or URL",
+          "description": "media-source://… or http(s) URL"
+        },
+        "entity_id": {
+          "name": "Speakers",
+          "description": "Target media players. Empty = default speakers."
+        },
+        "volume": {
+          "name": "Volume",
+          "description": "Announcement volume in percent."
+        },
+        "chime": {
+          "name": "Chime",
+          "description": "Play a chime before the announcement."
+        }
+      }
+    },
+    "replay_last": {
+      "name": "Replay last voice message",
+      "description": "Replays the last recorded voice message.",
+      "fields": {
+        "entity_id": {
+          "name": "Speakers",
+          "description": "Target media players. Empty = default speakers."
+        },
+        "volume": {
+          "name": "Volume",
+          "description": "Announcement volume in percent."
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,119 @@
+"""HTTP endpoints: upload of recordings and delivery of clips to the speakers."""
+
+from __future__ import annotations
+
+from http import HTTPStatus
+import logging
+
+from aiohttp import web
+
+from homeassistant.components.http import HomeAssistantView
+from homeassistant.core import HomeAssistant
+from homeassistant.exceptions import HomeAssistantError
+
+from .const import DOMAIN, MAX_UPLOAD_BYTES, URL_CLIP, URL_UPLOAD
+
+_LOGGER = logging.getLogger(__name__)
+
+
+def _announcer(hass: HomeAssistant):
+    return hass.data.get(DOMAIN)
+
+
+class UploadView(HomeAssistantView):
+    """POST raw audio (body) -> play as announcement.
+
+    Query parameters (all optional):
+      entity_id  comma-separated media players (default: configured speakers)
+      volume     0-100
+      chime      1/0
+      source     free text for the event (e.g. "card", "shortcut")
+    """
+
+    url = URL_UPLOAD
+    name = "api:voice_announce:upload"
+    requires_auth = True
+
+    async def post(self, request: web.Request) -> web.Response:
+        hass: HomeAssistant = request.app["hass"]
+        announcer = _announcer(hass)
+        if announcer is None:
+            return self.json_message("Voice Announce ist nicht eingerichtet", HTTPStatus.SERVICE_UNAVAILABLE)
+
+        content_type = request.headers.get("Content-Type")
+        if content_type and content_type.startswith("multipart/"):
+            raw = await _read_multipart(request)
+        else:
+            raw = await request.content.read(MAX_UPLOAD_BYTES + 1)
+        if not raw:
+            return self.json_message("Keine Audiodaten erhalten", HTTPStatus.BAD_REQUEST)
+        if len(raw) > MAX_UPLOAD_BYTES:
+            return self.json_message("Aufnahme zu groß", HTTPStatus.REQUEST_ENTITY_TOO_LARGE)
+
+        q = request.query
+        targets = [t.strip() for t in q.get("entity_id", "").split(",") if t.strip()] or None
+        volume = None
+        if q.get("volume", "") != "":
+            try:
+                volume = max(0, min(100, int(float(q["volume"]))))
+            except ValueError:
+                return self.json_message("volume muss eine Zahl sein", HTTPStatus.BAD_REQUEST)
+        chime = None
+        if "chime" in q:
+            chime = q["chime"].lower() in ("1", "true", "yes", "ja", "on")
+
+        try:
+            token = await announcer.play_clip(
+                raw, content_type, targets, volume, chime, source=q.get("source", "upload")
+            )
+        except HomeAssistantError as err:
+            return self.json_message(str(err), HTTPStatus.BAD_GATEWAY)
+        return self.json({"ok": True, "clip": token})
+
+
+async def _read_multipart(request: web.Request) -> bytes:
+    """Take the first file part (iOS Shortcuts sends 'Form' bodies this way)."""
+    reader = await request.multipart()
+    async for part in reader:
+        if part.filename or (part.headers.get("Content-Type", "").startswith("audio/")):
+            data = bytearray()
+            while chunk := await part.read_chunk():
+                data += chunk
+                if len(data) > MAX_UPLOAD_BYTES:
+                    break
+            return bytes(data)
+    return b""
+
+
+class ClipView(HomeAssistantView):
+    """Serve a stored clip. No auth: Sonos cannot send tokens, the URL itself is the secret."""
+
+    url = URL_CLIP + "/{filename}"
+    name = "api:voice_announce:clip"
+    requires_auth = False
+
+    async def get(self, request: web.Request, filename: str) -> web.Response:
+        announcer = _announcer(request.app["hass"])
+        token = filename.rsplit(".", 1)[0]
+        clip = announcer.clips.get(token) if announcer else None
+        if clip is None:
+            return web.Response(status=HTTPStatus.NOT_FOUND)
+        return web.Response(
+            body=clip.data,
+            content_type=clip.mime,
+            headers={"Cache-Control": "no-store"},
+        )
+
+    async def head(self, request: web.Request, filename: str) -> web.Response:
+        # Manche Player fragen erst per HEAD nach Typ und Größe
+        announcer = _announcer(request.app["hass"])
+        clip = announcer.clips.get(filename.rsplit(".", 1)[0]) if announcer else None
+        if clip is None:
+            return web.Response(status=HTTPStatus.NOT_FOUND)
+        return web.Response(
+            headers={
+                "Content-Type": clip.mime,
+                "Content-Length": str(len(clip.data)),
+                "Cache-Control": "no-store",
+            }
+        )

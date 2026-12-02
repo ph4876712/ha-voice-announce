@@ -1,0 +1,102 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Voice Announce",
+        "description": "Standardwerte für Ansagen. Alles lässt sich pro Aufruf überschreiben.",
+        "data": {
+          "default_targets": "Standard-Lautsprecher",
+          "volume": "Ansage-Lautstärke",
+          "chime": "Gong vor jeder Ansage",
+          "tts_engine": "TTS-Engine (leer = erste gefundene)",
+          "language": "TTS-Sprache, z. B. de_DE (optional)"
+        }
+      }
+    },
+    "abort": {
+      "single_instance_allowed": "Voice Announce ist bereits eingerichtet."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Voice Announce",
+        "data": {
+          "default_targets": "Standard-Lautsprecher",
+          "volume": "Ansage-Lautstärke",
+          "chime": "Gong vor jeder Ansage",
+          "tts_engine": "TTS-Engine (leer = erste gefundene)",
+          "language": "TTS-Sprache, z. B. de_DE (optional)"
+        }
+      }
+    }
+  },
+  "services": {
+    "say": {
+      "name": "Text ansagen",
+      "description": "Spricht einen Text per TTS als Durchsage.",
+      "fields": {
+        "message": {
+          "name": "Text",
+          "description": "Was gesagt werden soll."
+        },
+        "tts_engine": {
+          "name": "TTS-Engine",
+          "description": "Überschreibt die Standard-Engine."
+        },
+        "language": {
+          "name": "Sprache",
+          "description": "z. B. de_DE"
+        },
+        "entity_id": {
+          "name": "Lautsprecher",
+          "description": "Ziel-Mediaplayer. Leer = Standard-Lautsprecher."
+        },
+        "volume": {
+          "name": "Lautstärke",
+          "description": "Lautstärke der Ansage in Prozent. Musik läuft leiser weiter und kommt danach zurück."
+        },
+        "chime": {
+          "name": "Gong",
+          "description": "Gong vor der Ansage abspielen."
+        }
+      }
+    },
+    "play": {
+      "name": "Audio ansagen",
+      "description": "Spielt eine Audiodatei oder Media-Source als Durchsage.",
+      "fields": {
+        "media_content_id": {
+          "name": "Medien-ID oder URL",
+          "description": "media-source://… oder http(s)-URL"
+        },
+        "entity_id": {
+          "name": "Lautsprecher",
+          "description": "Ziel-Mediaplayer. Leer = Standard-Lautsprecher."
+        },
+        "volume": {
+          "name": "Lautstärke",
+          "description": "Lautstärke der Ansage in Prozent. Musik läuft leiser weiter und kommt danach zurück."
+        },
+        "chime": {
+          "name": "Gong",
+          "description": "Gong vor der Ansage abspielen."
+        }
+      }
+    },
+    "replay_last": {
+      "name": "Letzte Sprachnachricht wiederholen",
+      "description": "Spielt die zuletzt aufgenommene Sprachnachricht erneut.",
+      "fields": {
+        "entity_id": {
+          "name": "Lautsprecher",
+          "description": "Ziel-Mediaplayer. Leer = Standard-Lautsprecher."
+        },
+        "volume": {
+          "name": "Lautstärke",
+          "description": "Lautstärke der Ansage in Prozent. Musik läuft leiser weiter und kommt danach zurück."
+        }
+      }
+    }
+  }
+}

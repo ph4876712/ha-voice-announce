@@ -1,0 +1,66 @@
+say:
+  fields:
+    message:
+      required: true
+      example: "Das Essen ist fertig!"
+      selector:
+        text:
+          multiline: true
+    entity_id:
+      selector:
+        entity:
+          domain: media_player
+          multiple: true
+    volume:
+      selector:
+        number:
+          min: 0
+          max: 100
+          unit_of_measurement: "%"
+    chime:
+      selector:
+        boolean:
+    tts_engine:
+      selector:
+        entity:
+          domain: tts
+    language:
+      example: "de_DE"
+      selector:
+        text:
+
+play:
+  fields:
+    media_content_id:
+      required: true
+      example: "media-source://media_source/local/klingel.mp3"
+      selector:
+        text:
+    entity_id:
+      selector:
+        entity:
+          domain: media_player
+          multiple: true
+    volume:
+      selector:
+        number:
+          min: 0
+          max: 100
+          unit_of_measurement: "%"
+    chime:
+      selector:
+        boolean:
+
+replay_last:
+  fields:
+    entity_id:
+      selector:
+        entity:
+          domain: media_player
+          multiple: true
+    volume:
+      selector:
+        number:
+          min: 0
+          max: 100
+          unit_of_measurement: "%"

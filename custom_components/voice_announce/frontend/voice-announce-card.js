@@ -1,0 +1,316 @@
+/*
+ * Voice Announce Card – Push-to-talk und Text-Ansagen für Home Assistant.
+ *
+ * type: custom:voice-announce-card
+ * title: Durchsage            (optional)
+ * entities:                   (optional; sonst alle Mediaplayer mit Label "sonos")
+ *   - media_player.wohnzimmer
+ * show_text: true             (optional, Textfeld für TTS)
+ * volume: 40                  (optional, sonst Integrations-Standard)
+ * chime: true                 (optional, sonst Integrations-Standard)
+ * max_seconds: 120            (optional)
+ */
+
+const TARGET_RATE = 24000;
+
+class VoiceAnnounceCard extends HTMLElement {
+  setConfig(config) {
+    this._config = { show_text: true, max_seconds: 120, ...config };
+    this._selected = null;
+    this._built = false;
+  }
+
+  static getStubConfig() {
+    return { title: "Durchsage" };
+  }
+
+  getCardSize() {
+    return this._config && this._config.show_text ? 5 : 4;
+  }
+
+  set hass(hass) {
+    this._hass = hass;
+    if (!this._built) this._build();
+    this._renderChips();
+  }
+
+  // ---------- Lautsprecher ----------
+  _entities() {
+    const hass = this._hass;
+    if (this._config.entities && this._config.entities.length) {
+      return this._config.entities.map((e) => (typeof e === "string" ? e : e.entity));
+    }
+    const all = Object.keys(hass.states).filter((e) => e.startsWith("media_player."));
+    const reg = hass.entities || {};
+    const sonos = all.filter((e) => (reg[e]?.labels || []).includes("sonos"));
+    return sonos.length ? sonos : all;
+  }
+
+  _name(entityId) {
+    const conf = (this._config.entities || []).find((e) => typeof e === "object" && e.entity === entityId);
+    if (conf && conf.name) return conf.name;
+    const st = this._hass.states[entityId];
+    return (st && st.attributes.friendly_name) || entityId;
+  }
+
+  // ---------- UI ----------
+  _build() {
+    this._built = true;
+    const root = this.attachShadow ? (this.shadowRoot || this.attachShadow({ mode: "open" })) : this;
+    root.innerHTML = `
+      <style>
+        ha-card { padding: 16px; }
+        .title { font-size: 1.2em; font-weight: 500; margin-bottom: 12px; }
+        .chips { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 16px; }
+        .chip { border: 1px solid var(--divider-color); border-radius: 16px; padding: 6px 12px;
+                cursor: pointer; user-select: none; font-size: 0.9em; background: none;
+                color: var(--primary-text-color); }
+        .chip.on { background: var(--primary-color); color: var(--text-primary-color, #fff);
+                   border-color: var(--primary-color); }
+        .chip.off { opacity: .4; }
+        .ptt-wrap { display: flex; flex-direction: column; align-items: center; gap: 8px; }
+        .ptt { width: 120px; height: 120px; border-radius: 50%; border: none; cursor: pointer;
+               background: var(--primary-color); color: var(--text-primary-color, #fff);
+               font-size: 15px; font-weight: 500; touch-action: none; user-select: none;
+               -webkit-user-select: none; -webkit-touch-callout: none;
+               box-shadow: 0 2px 6px rgba(0,0,0,.25); transition: transform .1s, background .2s; }
+        .ptt.rec { background: var(--error-color, #db4437); transform: scale(1.08); }
+        .ptt:disabled { opacity: .5; }
+        .status { min-height: 1.4em; font-size: .9em; color: var(--secondary-text-color); text-align: center; }
+        .text { display: flex; gap: 8px; margin-top: 16px; }
+        .text input { flex: 1; padding: 10px; border-radius: 8px; border: 1px solid var(--divider-color);
+                      background: var(--card-background-color); color: var(--primary-text-color); font-size: 1em; }
+        .text button { padding: 0 16px; border-radius: 8px; border: none; cursor: pointer;
+                       background: var(--primary-color); color: var(--text-primary-color, #fff); }
+      </style>
+      <ha-card>
+        ${this._config.title ? `<div class="title">${this._config.title}</div>` : ""}
+        <div class="chips"></div>
+        <div class="ptt-wrap">
+          <button class="ptt">Halten<br>zum Sprechen</button>
+          <div class="status"></div>
+        </div>
+        ${this._config.show_text ? `
+        <div class="text">
+          <input type="text" placeholder="Text ansagen …" enterkeyhint="send">
+          <button class="send">Ansagen</button>
+        </div>` : ""}
+      </ha-card>`;
+    this._root = root;
+    const ptt = root.querySelector(".ptt");
+    ptt.addEventListener("pointerdown", (ev) => { ev.preventDefault(); ptt.setPointerCapture?.(ev.pointerId); this._start(); });
+    ["pointerup", "pointercancel"].forEach((t) => ptt.addEventListener(t, (ev) => { ev.preventDefault(); this._stop(); }));
+    ptt.addEventListener("contextmenu", (ev) => ev.preventDefault());
+    if (this._config.show_text) {
+      const input = root.querySelector(".text input");
+      root.querySelector(".send").addEventListener("click", () => this._say(input));
+      input.addEventListener("keydown", (ev) => { if (ev.key === "Enter") this._say(input); });
+    }
+  }
+
+  _renderChips() {
+    const ents = this._entities();
+    if (!this._selected) this._selected = new Set(ents);
+    const chips = this._root.querySelector(".chips");
+    const key = ents.join(",") + "|" + [...this._selected].join(",") +
+      "|" + ents.map((e) => this._hass.states[e]?.state).join(",");
+    if (key === this._chipKey) return;
+    this._chipKey = key;
+    chips.innerHTML = "";
+    const allOn = ents.every((e) => this._selected.has(e));
+    chips.appendChild(this._chip("Alle", allOn, () => {
+      this._selected = allOn ? new Set() : new Set(ents);
+      this._renderChips();
+    }));
+    ents.forEach((e) => {
+      const unavailable = !this._hass.states[e] || this._hass.states[e].state === "unavailable";
+      const c = this._chip(this._name(e), this._selected.has(e), () => {
+        this._selected.has(e) ? this._selected.delete(e) : this._selected.add(e);
+        this._renderChips();
+      });
+      if (unavailable) c.classList.add("off");
+      chips.appendChild(c);
+    });
+  }
+
+  _chip(label, on, onClick) {
+    const b = document.createElement("button");
+    b.className = "chip" + (on ? " on" : "");
+    b.textContent = label;
+    b.addEventListener("click", onClick);
+    return b;
+  }
+
+  _status(text) {
+    this._root.querySelector(".status").textContent = text || "";
+  }
+
+  _targets() {
+    return [...this._selected].filter((e) => this._hass.states[e]?.state !== "unavailable");
+  }
+
+  // ---------- Text ----------
+  async _say(input) {
+    const message = input.value.trim();
+    if (!message) return;
+    const targets = this._targets();
+    if (!targets.length) return this._status("Bitte mindestens einen Raum wählen");
+    const data = { message, entity_id: targets };
+    if (this._config.volume != null) data.volume = this._config.volume;
+    if (this._config.chime != null) data.chime = this._config.chime;
+    this._status("Sende …");
+    try {
+      await this._hass.callService("voice_announce", "say", data);
+      input.value = "";
+      this._status("Angesagt ✓");
+    } catch (err) {
+      this._status("Fehler: " + (err.message || err));
+    }
+  }
+
+  // ---------- Push-to-talk ----------
+  async _start() {
+    if (this._rec) return;
+    if (!this._targets().length) return this._status("Bitte mindestens einen Raum wählen");
+    if (!navigator.mediaDevices?.getUserMedia) {
+      return this._status("Mikrofon nicht verfügbar – Dashboard über HTTPS öffnen");
+    }
+    const rec = { chunks: [], released: false, started: Date.now() };
+    this._rec = rec;
+    this._root.querySelector(".ptt").classList.add("rec");
+    this._status("Mikrofon wird geöffnet …");
+    try {
+      const AC = window.AudioContext || window.webkitAudioContext;
+      rec.ctx = new AC();
+      await rec.ctx.resume();
+      rec.stream = await navigator.mediaDevices.getUserMedia({
+        audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1 },
+      });
+      if (rec.released) { this._cleanup(rec); this._rec = null; this._resetButton(); this._status("Zum Sprechen gedrückt halten"); return; }
+      rec.source = rec.ctx.createMediaStreamSource(rec.stream);
+      rec.proc = rec.ctx.createScriptProcessor(4096, 1, 1);
+      rec.proc.onaudioprocess = (e) => rec.chunks.push(new Float32Array(e.inputBuffer.getChannelData(0)));
+      rec.source.connect(rec.proc);
+      rec.proc.connect(rec.ctx.destination);
+      rec.started = Date.now();
+      this._tick(rec);
+    } catch (err) {
+      this._cleanup(rec);
+      this._rec = null;
+      this._resetButton();
+      this._status("Kein Mikrofonzugriff: " + (err.message || err));
+    }
+  }
+
+  _tick(rec) {
+    if (this._rec !== rec || rec.released) return;
+    const s = (Date.now() - rec.started) / 1000;
+    this._status(`● Aufnahme ${s.toFixed(0)} s – loslassen zum Senden`);
+    if (s >= this._config.max_seconds) return this._stop();
+    setTimeout(() => this._tick(rec), 250);
+  }
+
+  async _stop() {
+    const rec = this._rec;
+    if (!rec) return;
+    rec.released = true;
+    if (!rec.proc) return; // Mikrofon war noch nicht offen
+    this._rec = null;
+    this._resetButton();
+    const rate = rec.ctx.sampleRate;
+    this._cleanup(rec);
+    const duration = (Date.now() - rec.started) / 1000;
+    if (duration < 0.5) return this._status("Zu kurz – Taste gedrückt halten, während du sprichst");
+    const wav = encodeWav(downsample(merge(rec.chunks), rate, TARGET_RATE), TARGET_RATE);
+    await this._upload(wav);
+  }
+
+  _cleanup(rec) {
+    try { rec.proc && rec.proc.disconnect(); } catch (e) {}
+    try { rec.source && rec.source.disconnect(); } catch (e) {}
+    try { rec.stream && rec.stream.getTracks().forEach((t) => t.stop()); } catch (e) {}
+    try { rec.ctx && rec.ctx.close(); } catch (e) {}
+  }
+
+  _resetButton() {
+    this._root.querySelector(".ptt").classList.remove("rec");
+  }
+
+  async _upload(wav) {
+    const params = new URLSearchParams({ entity_id: this._targets().join(","), source: "card" });
+    if (this._config.volume != null) params.set("volume", this._config.volume);
+    if (this._config.chime != null) params.set("chime", this._config.chime ? "1" : "0");
+    const path = `/api/voice_announce/upload?${params}`;
+    const init = { method: "POST", headers: { "Content-Type": "audio/wav" }, body: wav };
+    this._status("Sende …");
+    try {
+      let resp;
+      if (this._hass.fetchWithAuth) {
+        resp = await this._hass.fetchWithAuth(path, init);
+      } else {
+        init.headers.Authorization = `Bearer ${this._hass.auth.data.access_token}`;
+        resp = await fetch(path, init);
+      }
+      if (!resp.ok) {
+        let msg = resp.status;
+        try { msg = (await resp.json()).message || msg; } catch (e) {}
+        throw new Error(msg);
+      }
+      this._status("Gesendet ✓");
+    } catch (err) {
+      this._status("Fehler: " + (err.message || err));
+    }
+  }
+}
+
+// ---------- Audio-Hilfen ----------
+function merge(chunks) {
+  const len = chunks.reduce((n, c) => n + c.length, 0);
+  const out = new Float32Array(len);
+  let off = 0;
+  for (const c of chunks) { out.set(c, off); off += c.length; }
+  return out;
+}
+
+function downsample(input, from, to) {
+  if (to >= from) return input;
+  const ratio = from / to;
+  const out = new Float32Array(Math.floor(input.length / ratio));
+  for (let i = 0; i < out.length; i++) {
+    const start = Math.floor(i * ratio);
+    const end = Math.min(input.length, Math.floor((i + 1) * ratio));
+    let sum = 0;
+    for (let j = start; j < end; j++) sum += input[j];
+    out[i] = sum / Math.max(1, end - start);
+  }
+  return out;
+}
+
+function encodeWav(samples, rate) {
+  // leichte Normalisierung, damit leise Aufnahmen hörbar sind
+  let peak = 0;
+  for (let i = 0; i < samples.length; i++) peak = Math.max(peak, Math.abs(samples[i]));
+  const gain = peak > 0.01 ? Math.min(4, 0.9 / peak) : 1;
+  const buf = new ArrayBuffer(44 + samples.length * 2);
+  const v = new DataView(buf);
+  const str = (o, s) => { for (let i = 0; i < s.length; i++) v.setUint8(o + i, s.charCodeAt(i)); };
+  str(0, "RIFF"); v.setUint32(4, 36 + samples.length * 2, true); str(8, "WAVE");
+  str(12, "fmt "); v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true);
+  v.setUint32(24, rate, true); v.setUint32(28, rate * 2, true); v.setUint16(32, 2, true); v.setUint16(34, 16, true);
+  str(36, "data"); v.setUint32(40, samples.length * 2, true);
+  for (let i = 0; i < samples.length; i++) {
+    const s = Math.max(-1, Math.min(1, samples[i] * gain));
+    v.setInt16(44 + i * 2, s < 0 ? s * 0x8000 : s * 0x7fff, true);
+  }
+  return new Blob([buf], { type: "audio/wav" });
+}
+
+if (!customElements.get("voice-announce-card")) {
+  customElements.define("voice-announce-card", VoiceAnnounceCard);
+  window.customCards = window.customCards || [];
+  window.customCards.push({
+    type: "voice-announce-card",
+    name: "Voice Announce",
+    description: "Push-to-talk und Text-Ansagen auf Sonos & Co.",
+  });
+}

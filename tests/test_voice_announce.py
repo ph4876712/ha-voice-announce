@@ -1,0 +1,123 @@
+"""Tests for Voice Announce."""
+from unittest.mock import patch
+
+from pytest_homeassistant_custom_component.common import MockConfigEntry, async_mock_service, async_capture_events
+from homeassistant.core import HomeAssistant
+from homeassistant.setup import async_setup_component
+
+from custom_components.voice_announce import audio
+import homeassistant.components.tts.media_source  # noqa: F401  (damit patch() greift)
+from custom_components.voice_announce.const import DOMAIN, EVENT_SENT
+
+SPK = ["media_player.kuche", "media_player.buro"]
+
+
+async def _setup(hass: HomeAssistant, **opts):
+    await async_setup_component(hass, "http", {"http": {}})
+    hass.config.internal_url = "http://192.168.1.10:8123"
+    hass.config.components.add("frontend")  # hass_frontend ist im Test nicht installiert
+    entry = MockConfigEntry(domain=DOMAIN, data={}, options={"default_targets": SPK, "volume": 30, "chime": True, **opts})
+    entry.add_to_hass(hass)
+    with patch("custom_components.voice_announce.add_extra_js_url"):
+        assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+    return entry
+
+
+async def test_config_flow(hass):
+    hass.config.components.add("frontend")
+    with patch("custom_components.voice_announce.async_setup", return_value=True), \
+         patch("custom_components.voice_announce.async_setup_entry", return_value=True):
+        r = await hass.config_entries.flow.async_init(DOMAIN, context={"source": "user"})
+        assert r["type"] == "form"
+        r = await hass.config_entries.flow.async_configure(r["flow_id"], {"default_targets": SPK, "volume": 40, "chime": False})
+        assert r["type"] == "create_entry"
+        assert r["options"]["volume"] == 40
+
+
+async def test_say_with_chime(hass):
+    await _setup(hass, tts_engine="tts.piper", language="de_DE")
+    calls = async_mock_service(hass, "media_player", "play_media")
+    events = async_capture_events(hass, EVENT_SENT)
+    with patch("custom_components.voice_announce.announcer.asyncio.sleep") as sleep, \
+         patch("homeassistant.components.tts.media_source.generate_media_source_id", return_value="media-source://tts/tts.piper?message=Hallo") as gen:
+        await hass.services.async_call(DOMAIN, "say", {"message": "Hallo", "entity_id": "media_player.kuche", "volume": 55}, blocking=True)
+    assert gen.call_args.kwargs["engine"] == "tts.piper"
+    assert gen.call_args.kwargs["language"] == "de_DE"
+    assert len(calls) == 2  # Gong + Ansage
+    assert calls[0].data["media_content_id"].startswith("http://192.168.1.10:8123/api/voice_announce/clip/")
+    assert calls[1].data["media_content_id"] == "media-source://tts/tts.piper?message=Hallo"
+    assert calls[1].data["announce"] is True
+    assert calls[1].data["extra"] == {"volume": 55}
+    assert calls[1].data["entity_id"] == ["media_player.kuche"]
+    sleep.assert_called_once()
+    await hass.async_block_till_done()
+    assert events and events[0].data["kind"] == "tts"
+
+
+async def test_say_without_chime_uses_defaults(hass):
+    await _setup(hass, chime=False)
+    hass.states.async_set("tts.piper", "unknown")
+    calls = async_mock_service(hass, "media_player", "play_media")
+    with patch("homeassistant.components.tts.media_source.generate_media_source_id", return_value="media-source://tts/x") as gen:
+        await hass.services.async_call(DOMAIN, "say", {"message": "Hi"}, blocking=True)
+    assert gen.call_args.kwargs["engine"] == "tts.piper"
+    assert len(calls) == 1
+    assert calls[0].data["entity_id"] == SPK
+    assert calls[0].data["extra"] == {"volume": 30}
+
+
+async def test_upload_merges_chime_and_serves_clip(hass, hass_client):
+    await _setup(hass)
+    calls = async_mock_service(hass, "media_player", "play_media")
+    client = await hass_client()
+    voice = audio.build_wav(b"\x00\x10" * 24000, 24000)
+    resp = await client.post("/api/voice_announce/upload?entity_id=media_player.buro&volume=20&source=test",
+                             data=voice, headers={"Content-Type": "audio/wav"})
+    assert resp.status == 200, await resp.text()
+    assert len(calls) == 1  # Gong eingebettet -> nur ein Clip
+    url = calls[0].data["media_content_id"]
+    assert calls[0].data["extra"] == {"volume": 20}
+    path = url.split(":8123", 1)[1]
+    # Clip ohne Auth abrufbar
+    from aiohttp import ClientSession
+    anon = await hass_client()  # authed client; check unauth separately via raw path
+    r = await anon.get(path)
+    body = await r.read()
+    info = audio.parse_wav(body)
+    assert info.duration > 2.5  # 1 s Stimme + Gong
+    r = await anon.get("/api/voice_announce/clip/doesnotexist.wav")
+    assert r.status == 404
+
+    # replay_last
+    await hass.services.async_call(DOMAIN, "replay_last", {"entity_id": "media_player.kuche"}, blocking=True)
+    assert calls[-1].data["media_content_id"] == url
+
+
+async def test_upload_requires_auth(hass, hass_client_no_auth):
+    await _setup(hass)
+    client = await hass_client_no_auth()
+    r = await client.post("/api/voice_announce/upload", data=b"x")
+    assert r.status == 401
+
+
+async def test_clip_without_auth(hass, hass_client_no_auth):
+    await _setup(hass)
+    ann = hass.data[DOMAIN]
+    token = ann.clips.add(b"RIFFxxxxWAVE", "audio/wav", "wav")
+    client = await hass_client_no_auth()
+    r = await client.get(f"/api/voice_announce/clip/{token}.wav")
+    assert r.status == 200
+    assert r.headers["Content-Type"] == "audio/wav"
+
+
+async def test_m4a_upload_plays_separate_chime(hass, hass_client):
+    await _setup(hass)
+    calls = async_mock_service(hass, "media_player", "play_media")
+    client = await hass_client()
+    with patch("custom_components.voice_announce.announcer.asyncio.sleep"):
+        r = await client.post("/api/voice_announce/upload", data=b"\x00\x00\x00\x20ftypM4A " + b"\x00" * 100,
+                              headers={"Content-Type": "audio/x-m4a"})
+    assert r.status == 200
+    assert len(calls) == 2
+    assert calls[1].data["media_content_id"].endswith(".m4a")

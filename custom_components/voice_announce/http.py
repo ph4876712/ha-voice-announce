@@ -97,7 +97,9 @@ class ClipView(HomeAssistantView):
         token = filename.rsplit(".", 1)[0]
         clip = announcer.clips.get(token) if announcer else None
         if clip is None:
+            _LOGGER.warning("Clip %s angefragt von %s, aber nicht (mehr) vorhanden", filename, request.remote)
             return web.Response(status=HTTPStatus.NOT_FOUND)
+        _LOGGER.debug("Clip %s an %s ausgeliefert (%s Bytes)", filename, request.remote, len(clip.data))
         return web.Response(
             body=clip.data,
             content_type=clip.mime,

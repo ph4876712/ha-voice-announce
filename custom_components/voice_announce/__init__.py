@@ -102,7 +102,9 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
 
 
 async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
-    hass.data[DOMAIN] = Announcer(hass, entry)
+    announcer = Announcer(hass, entry)
+    await announcer.async_prepare()
+    hass.data[DOMAIN] = announcer
     entry.async_on_unload(entry.add_update_listener(_reload))
     return True
 

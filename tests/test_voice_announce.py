@@ -84,8 +84,9 @@ async def test_upload_merges_chime_and_serves_clip(hass, hass_client):
     anon = await hass_client()  # authed client; check unauth separately via raw path
     r = await anon.get(path)
     body = await r.read()
-    info = audio.parse_wav(body)
-    assert info.duration > 2.5  # 1 s Stimme + Gong
+    assert body[:3] == b"ID3" or body[0] == 0xFF  # nach MP3 umgewandelt
+    assert url.endswith(".mp3")
+    assert len(body) > 30000  # ~2.9 s bei 128 kbit/s
     r = await anon.get("/api/voice_announce/clip/doesnotexist.wav")
     assert r.status == 404
 

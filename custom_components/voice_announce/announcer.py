@@ -199,6 +199,9 @@ class Announcer:
                 raw, ext, mime = merged, "wav", "audio/wav"
             else:
                 separate_chime = True
+        mp3 = await self._to_mp3(raw)
+        if mp3 is not None:
+            raw, ext, mime = mp3, "mp3", "audio/mpeg"
         token = self.clips.add(raw, mime, ext)
         self.clips.remember_last(token)
         await self._announce(
@@ -206,7 +209,7 @@ class Announcer:
             targets,
             volume,
             separate_chime=separate_chime,
-            event_data={"kind": "voice", "source": source, "clip": f"{token}.{ext}"},
+            event_data={"kind": "voice", "source": source, "clip": f"{token}.{ext}", "bytes": len(raw)},
         )
         return token
 
@@ -241,6 +244,45 @@ class Announcer:
             event_data={"kind": "replay", "source": source},
         )
 
+    # ---------- audio conversion ----------
+    async def _to_mp3(self, raw: bytes) -> bytes | None:
+        """Convert any recording to 44.1 kHz MP3 - the format every Sonos plays.
+
+        Uses the ffmpeg binary that ships with Home Assistant. Returns None if
+        ffmpeg is missing or fails (then the original file is played).
+        """
+        if raw[:3] == b"ID3" or (len(raw) > 1 and raw[0] == 0xFF and raw[1] & 0xE0 == 0xE0):
+            return None  # ist schon MP3
+        binary = "ffmpeg"
+        try:
+            from homeassistant.components.ffmpeg import get_ffmpeg_manager
+
+            binary = get_ffmpeg_manager(self.hass).binary
+        except Exception:  # noqa: BLE001 - ffmpeg-Integration nicht geladen
+            pass
+        try:
+            proc = await asyncio.create_subprocess_exec(
+                binary, "-hide_banner", "-loglevel", "error", "-i", "pipe:0",
+                "-ac", "1", "-ar", "44100", "-b:a", "128k", "-f", "mp3", "pipe:1",
+                stdin=asyncio.subprocess.PIPE,
+                stdout=asyncio.subprocess.PIPE,
+                stderr=asyncio.subprocess.PIPE,
+            )
+            out, err = await asyncio.wait_for(proc.communicate(raw), timeout=30)
+        except (OSError, asyncio.TimeoutError) as exc:
+            _LOGGER.warning("ffmpeg nicht nutzbar, spiele Original ab: %s", exc)
+            return None
+        if proc.returncode != 0 or not out:
+            _LOGGER.warning("ffmpeg-Umwandlung fehlgeschlagen: %s", err.decode(errors="ignore")[:300])
+            return None
+        return out
+
+    async def async_prepare(self) -> None:
+        """Convert the built-in chime to MP3 once at startup."""
+        mp3 = await self._to_mp3(audio.chime_wav(CHIME_RATE))
+        if mp3 is not None:
+            self._chime_token = self.clips.add(mp3, "audio/mpeg", "mp3", ttl=10 * 365 * 24 * 3600)
+
     # ---------- playback ----------
     async def _announce(
         self,
@@ -266,6 +308,7 @@ class Announcer:
         self.hass.bus.async_fire(EVENT_SENT, data)
 
     async def _play(self, entity_ids: list[str], media_content_id: str, volume: int | None) -> None:
+        _LOGGER.debug("play_media announce %s -> %s (Lautstaerke %s)", media_content_id, entity_ids, volume)
         service_data: dict[str, Any] = {
             "entity_id": entity_ids,
             "media_content_id": media_content_id,

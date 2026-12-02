@@ -169,42 +169,96 @@ class VoiceAnnounceCard extends HTMLElement {
   }
 
   // ---------- Push-to-talk ----------
+  // Das Mikrofon wird einmal geoeffnet und dann wiederverwendet: Die iOS-WebView
+  // haengt, wenn getUserMedia nach dem Stoppen der Spuren erneut aufgerufen wird.
+  // Nach MIC_IDLE_MS ohne Benutzung (oder wenn die Seite in den Hintergrund geht)
+  // wird es wieder freigegeben.
+  async _openMic() {
+    if (this._mic && this._mic.stream.getAudioTracks().some((t) => t.readyState === "live")) {
+      if (this._mic.ctx.state !== "running") this._mic.ctx.resume().catch(() => {});
+      return this._mic;
+    }
+    this._closeMic();
+    const media = navigator.mediaDevices.getUserMedia({
+      audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
+    });
+    const AC = window.AudioContext || window.webkitAudioContext;
+    const ctx = new AC();
+    ctx.resume().catch(() => {}); // nicht abwarten, haengt in manchen WebViews
+    let stream;
+    try {
+      stream = await Promise.race([
+        media,
+        new Promise((_, rej) => setTimeout(() => rej(new Error(
+          "keine Antwort – App neu starten bzw. iOS-Einstellungen → Home Assistant → Mikrofon prüfen")), 8000)),
+      ]);
+    } catch (err) {
+      media.then((s) => s.getTracks().forEach((t) => t.stop())).catch(() => {});
+      try { ctx.close(); } catch (e) {}
+      throw err;
+    }
+    const source = ctx.createMediaStreamSource(stream);
+    const proc = ctx.createScriptProcessor(4096, 1, 1);
+    const mic = { stream, ctx, source, proc, sink: null };
+    proc.onaudioprocess = (e) => { if (mic.sink) mic.sink.push(new Float32Array(e.inputBuffer.getChannelData(0))); };
+    source.connect(proc);
+    proc.connect(ctx.destination);
+    this._mic = mic;
+    if (!this._visHandler) {
+      this._visHandler = () => { if (document.hidden && !this._rec) this._closeMic(); };
+      document.addEventListener("visibilitychange", this._visHandler);
+    }
+    return mic;
+  }
+
+  _closeMic() {
+    clearTimeout(this._idleTimer);
+    const mic = this._mic;
+    this._mic = null;
+    if (!mic) return;
+    try { mic.proc.disconnect(); } catch (e) {}
+    try { mic.source.disconnect(); } catch (e) {}
+    try { mic.stream.getTracks().forEach((t) => t.stop()); } catch (e) {}
+    try { mic.ctx.close(); } catch (e) {}
+  }
+
+  _scheduleIdleClose() {
+    clearTimeout(this._idleTimer);
+    this._idleTimer = setTimeout(() => { if (!this._rec) this._closeMic(); }, 60000);
+  }
+
+  disconnectedCallback() {
+    this._closeMic();
+    if (this._visHandler) document.removeEventListener("visibilitychange", this._visHandler);
+    this._visHandler = null;
+  }
+
   async _start() {
     if (this._rec) return;
     if (!this._targets().length) return this._status("Bitte mindestens einen Raum wählen");
     if (!navigator.mediaDevices?.getUserMedia) {
       return this._status("Mikrofon nicht verfügbar – Dashboard über HTTPS öffnen");
     }
-    const rec = { chunks: [], released: false, started: Date.now() };
+    clearTimeout(this._idleTimer);
+    const rec = { chunks: [], released: false, started: Date.now(), live: false };
     this._rec = rec;
     this._root.querySelector(".ptt").classList.add("rec");
-    this._status("Mikrofon wird geöffnet …");
-    let media;
+    if (!this._mic) this._status("Mikrofon wird geöffnet …");
     try {
-      // Mikrofon zuerst und direkt in der Geste anfragen (iOS-WebView), mit Timeout
-      media = navigator.mediaDevices.getUserMedia({
-        audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
-      });
-      const AC = window.AudioContext || window.webkitAudioContext;
-      rec.ctx = new AC();
-      rec.ctx.resume().catch(() => {}); // nicht darauf warten, haengt in manchen WebViews
-      rec.stream = await Promise.race([
-        media,
-        new Promise((_, rej) => setTimeout(() => rej(new Error(
-          "keine Antwort – iOS-Einstellungen → Home Assistant → Mikrofon prüfen")), 8000)),
-      ]);
-      if (rec.released) { this._cleanup(rec); this._rec = null; this._resetButton(); this._status("Bereit – Taste gedrückt halten, während du sprichst"); return; }
-      rec.source = rec.ctx.createMediaStreamSource(rec.stream);
-      rec.proc = rec.ctx.createScriptProcessor(4096, 1, 1);
-      rec.proc.onaudioprocess = (e) => rec.chunks.push(new Float32Array(e.inputBuffer.getChannelData(0)));
-      rec.source.connect(rec.proc);
-      rec.proc.connect(rec.ctx.destination);
+      const mic = await this._openMic();
+      if (rec.released) {
+        this._rec = null;
+        this._resetButton();
+        this._scheduleIdleClose();
+        return this._status("Bereit – Taste gedrückt halten, während du sprichst");
+      }
+      rec.rate = mic.ctx.sampleRate;
       rec.started = Date.now();
+      rec.live = true;
+      mic.sink = rec.chunks;
       this._tick(rec);
     } catch (err) {
-      this._cleanup(rec);
-      // kommt das Mikrofon nach dem Timeout doch noch, sofort wieder freigeben
-      if (media) media.then((s) => s.getTracks().forEach((t) => t.stop())).catch(() => {});
+      this._closeMic();
       this._rec = null;
       this._resetButton();
       this._status("Kein Mikrofonzugriff: " + (err.message || err));
@@ -223,22 +277,15 @@ class VoiceAnnounceCard extends HTMLElement {
     const rec = this._rec;
     if (!rec) return;
     rec.released = true;
-    if (!rec.proc) return; // Mikrofon war noch nicht offen
+    if (!rec.live) return; // Mikrofon war noch nicht offen
     this._rec = null;
+    if (this._mic) this._mic.sink = null;
     this._resetButton();
-    const rate = rec.ctx.sampleRate;
-    this._cleanup(rec);
+    this._scheduleIdleClose();
     const duration = (Date.now() - rec.started) / 1000;
     if (duration < 0.5) return this._status("Zu kurz – Taste gedrückt halten, während du sprichst");
-    const wav = encodeWav(downsample(merge(rec.chunks), rate, TARGET_RATE), TARGET_RATE);
+    const wav = encodeWav(downsample(merge(rec.chunks), rec.rate, TARGET_RATE), TARGET_RATE);
     await this._upload(wav);
-  }
-
-  _cleanup(rec) {
-    try { rec.proc && rec.proc.disconnect(); } catch (e) {}
-    try { rec.source && rec.source.disconnect(); } catch (e) {}
-    try { rec.stream && rec.stream.getTracks().forEach((t) => t.stop()); } catch (e) {}
-    try { rec.ctx && rec.ctx.close(); } catch (e) {}
   }
 
   _resetButton() {

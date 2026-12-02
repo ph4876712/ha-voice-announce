@@ -1,0 +1,37 @@
+name: Release
+
+# Legt automatisch ein GitHub-Release an, sobald sich die Version in der
+# manifest.json aendert. HACS bietet Updates dann von selbst an.
+on:
+  push:
+    branches: [main]
+    paths:
+      - custom_components/voice_announce/manifest.json
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Version lesen
+        id: v
+        run: echo "version=$(jq -r .version custom_components/voice_announce/manifest.json)" >> "$GITHUB_OUTPUT"
+
+      - name: Release anlegen (falls neu)
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          VERSION: ${{ steps.v.outputs.version }}
+        run: |
+          if gh release view "v$VERSION" >/dev/null 2>&1; then
+            echo "Release v$VERSION existiert bereits."
+            exit 0
+          fi
+          gh release create "v$VERSION" \
+            --title "v$VERSION" \
+            --target "$GITHUB_SHA" \
+            --generate-notes

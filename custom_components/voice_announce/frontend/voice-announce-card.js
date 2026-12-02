@@ -179,14 +179,21 @@ class VoiceAnnounceCard extends HTMLElement {
     this._rec = rec;
     this._root.querySelector(".ptt").classList.add("rec");
     this._status("Mikrofon wird geöffnet …");
+    let media;
     try {
+      // Mikrofon zuerst und direkt in der Geste anfragen (iOS-WebView), mit Timeout
+      media = navigator.mediaDevices.getUserMedia({
+        audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
+      });
       const AC = window.AudioContext || window.webkitAudioContext;
       rec.ctx = new AC();
-      await rec.ctx.resume();
-      rec.stream = await navigator.mediaDevices.getUserMedia({
-        audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1 },
-      });
-      if (rec.released) { this._cleanup(rec); this._rec = null; this._resetButton(); this._status("Zum Sprechen gedrückt halten"); return; }
+      rec.ctx.resume().catch(() => {}); // nicht darauf warten, haengt in manchen WebViews
+      rec.stream = await Promise.race([
+        media,
+        new Promise((_, rej) => setTimeout(() => rej(new Error(
+          "keine Antwort – iOS-Einstellungen → Home Assistant → Mikrofon prüfen")), 8000)),
+      ]);
+      if (rec.released) { this._cleanup(rec); this._rec = null; this._resetButton(); this._status("Bereit – Taste gedrückt halten, während du sprichst"); return; }
       rec.source = rec.ctx.createMediaStreamSource(rec.stream);
       rec.proc = rec.ctx.createScriptProcessor(4096, 1, 1);
       rec.proc.onaudioprocess = (e) => rec.chunks.push(new Float32Array(e.inputBuffer.getChannelData(0)));
@@ -196,6 +203,8 @@ class VoiceAnnounceCard extends HTMLElement {
       this._tick(rec);
     } catch (err) {
       this._cleanup(rec);
+      // kommt das Mikrofon nach dem Timeout doch noch, sofort wieder freigeben
+      if (media) media.then((s) => s.getTracks().forEach((t) => t.stop())).catch(() => {});
       this._rec = null;
       this._resetButton();
       this._status("Kein Mikrofonzugriff: " + (err.message || err));

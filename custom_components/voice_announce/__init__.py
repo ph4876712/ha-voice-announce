@@ -6,7 +6,8 @@ from pathlib import Path
 
 import voluptuous as vol
 
-from homeassistant.components.frontend import add_extra_js_url
+from homeassistant.components import panel_custom
+from homeassistant.components.frontend import add_extra_js_url, async_remove_panel
 from homeassistant.components.http import StaticPathConfig
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import ATTR_ENTITY_ID
@@ -22,9 +23,13 @@ from .const import (
     CARD_FILENAME,
     CONF_CHIME,
     CONF_LANGUAGE,
+    CONF_PRESETS,
+    CONF_SIDEBAR,
     CONF_TTS_ENGINE,
     CONF_VOLUME,
     DOMAIN,
+    PANEL_COMPONENT,
+    PANEL_URL_PATH,
     SERVICE_PLAY,
     SERVICE_REPLAY_LAST,
     SERVICE_SAY,
@@ -105,11 +110,30 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     announcer = Announcer(hass, entry)
     await announcer.async_prepare()
     hass.data[DOMAIN] = announcer
+    if entry.options.get(CONF_SIDEBAR, False):
+        # Eigener Seitenleisten-Eintrag mit der Karte - veraendert keine bestehenden Dashboards
+        await panel_custom.async_register_panel(
+            hass,
+            frontend_url_path=PANEL_URL_PATH,
+            webcomponent_name=PANEL_COMPONENT,
+            sidebar_title="Durchsage",
+            sidebar_icon="mdi:bullhorn",
+            module_url=f"{URL_FRONTEND}/{CARD_FILENAME}?v={VERSION}",
+            config={
+                "card": {
+                    "title": "Durchsage",
+                    "preselect": "none",
+                    "presets": [p for p in entry.options.get(CONF_PRESETS, []) if p and p.strip()],
+                }
+            },
+            require_admin=False,
+        )
     entry.async_on_unload(entry.add_update_listener(_reload))
     return True
 
 
 async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
+    async_remove_panel(hass, PANEL_URL_PATH, warn_if_unknown=False)
     hass.data.pop(DOMAIN, None)
     return True
 

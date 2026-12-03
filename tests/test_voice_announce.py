@@ -16,6 +16,7 @@ async def _setup(hass: HomeAssistant, **opts):
     await async_setup_component(hass, "http", {"http": {}})
     hass.config.internal_url = "http://192.168.1.10:8123"
     hass.config.components.add("frontend")  # hass_frontend ist im Test nicht installiert
+    hass.config.components.add("panel_custom")
     entry = MockConfigEntry(domain=DOMAIN, data={}, options={"default_targets": SPK, "volume": 30, "chime": True, **opts})
     entry.add_to_hass(hass)
     with patch("custom_components.voice_announce.add_extra_js_url"):
@@ -26,12 +27,14 @@ async def _setup(hass: HomeAssistant, **opts):
 
 async def test_config_flow(hass):
     hass.config.components.add("frontend")
+    hass.config.components.add("panel_custom")
     with patch("custom_components.voice_announce.async_setup", return_value=True), \
          patch("custom_components.voice_announce.async_setup_entry", return_value=True):
         r = await hass.config_entries.flow.async_init(DOMAIN, context={"source": "user"})
         assert r["type"] == "form"
-        r = await hass.config_entries.flow.async_configure(r["flow_id"], {"default_targets": SPK, "volume": 40, "chime": False})
+        r = await hass.config_entries.flow.async_configure(r["flow_id"], {"default_targets": SPK, "volume": 40, "chime": False, "sidebar_panel": True})
         assert r["type"] == "create_entry"
+        assert r["options"]["presets"]  # Standard-Schnelltasten vorhanden
         assert r["options"]["volume"] == 40
 
 
@@ -219,3 +222,21 @@ async def test_expected_duration_reported(hass, hass_client):
     r = await client.post("/api/voice_announce/upload?duration=3.0", data=data, headers={"Content-Type": "audio/mp4"})
     info = await r.json()
     assert 2.8 < info["duration"] < 3.2, info
+
+
+async def test_sidebar_panel_registered_and_removed(hass):
+    with patch("custom_components.voice_announce.panel_custom.async_register_panel") as reg, \
+         patch("custom_components.voice_announce.async_remove_panel") as rem:
+        entry = await _setup(hass, sidebar_panel=True, presets=["Essen ist fertig!", " ", "Komme gleich"])
+        assert reg.call_args.kwargs["config"]["card"]["presets"] == ["Essen ist fertig!", "Komme gleich"]
+        assert reg.call_args.kwargs["frontend_url_path"] == "durchsage"
+        assert reg.call_args.kwargs["webcomponent_name"] == "voice-announce-panel"
+        assert reg.call_args.kwargs["sidebar_icon"] == "mdi:bullhorn"
+        assert await hass.config_entries.async_unload(entry.entry_id)
+        rem.assert_called_once()
+
+
+async def test_no_panel_without_option(hass):
+    with patch("custom_components.voice_announce.panel_custom.async_register_panel") as reg:
+        await _setup(hass)
+        reg.assert_not_called()

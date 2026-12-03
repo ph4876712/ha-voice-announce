@@ -1,14 +1,25 @@
 {
   "domain": "voice_announce",
   "name": "Voice Announce",
-  "codeowners": ["@ph4876712"],
+  "codeowners": [
+    "@ph4876712"
+  ],
   "config_flow": true,
-  "dependencies": ["http", "frontend", "media_player"],
-  "after_dependencies": ["tts", "media_source", "sonos"],
+  "dependencies": [
+    "http",
+    "frontend",
+    "media_player",
+    "panel_custom"
+  ],
+  "after_dependencies": [
+    "tts",
+    "media_source",
+    "sonos"
+  ],
   "documentation": "https://github.com/ph4876712/ha-voice-announce",
   "iot_class": "local_push",
   "issue_tracker": "https://github.com/ph4876712/ha-voice-announce/issues",
   "requirements": [],
   "single_config_entry": true,
-  "version": "0.1.10"
+  "version": "0.2.0"
 }

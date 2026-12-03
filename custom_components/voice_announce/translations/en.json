@@ -9,7 +9,9 @@
           "volume": "Announcement volume",
           "chime": "Chime before every announcement",
           "tts_engine": "TTS engine (empty = first found)",
-          "language": "TTS language, e.g. de (Google) or de_DE (Piper)"
+          "language": "TTS language, e.g. de (Google) or de_DE (Piper)",
+          "sidebar_panel": "Show “Durchsage” in the sidebar",
+          "presets": "Quick buttons for the sidebar (one text per field)"
         }
       }
     },
@@ -26,7 +28,9 @@
           "volume": "Announcement volume",
           "chime": "Chime before every announcement",
           "tts_engine": "TTS engine (empty = first found)",
-          "language": "TTS language, e.g. de (Google) or de_DE (Piper)"
+          "language": "TTS language, e.g. de (Google) or de_DE (Piper)",
+          "sidebar_panel": "Show “Durchsage” in the sidebar",
+          "presets": "Quick buttons for the sidebar (one text per field)"
         }
       }
     }

@@ -9,7 +9,9 @@
           "volume": "Ansage-Lautstärke",
           "chime": "Gong vor jeder Ansage",
           "tts_engine": "TTS-Engine (leer = erste gefundene)",
-          "language": "TTS-Sprache, z. B. de (Google) oder de_DE (Piper)"
+          "language": "TTS-Sprache, z. B. de (Google) oder de_DE (Piper)",
+          "sidebar_panel": "Seitenleisten-Eintrag „Durchsage“ anzeigen",
+          "presets": "Schnelltasten für die Seitenleiste (je Feld ein Text)"
         }
       }
     },
@@ -26,7 +28,9 @@
           "volume": "Ansage-Lautstärke",
           "chime": "Gong vor jeder Ansage",
           "tts_engine": "TTS-Engine (leer = erste gefundene)",
-          "language": "TTS-Sprache, z. B. de (Google) oder de_DE (Piper)"
+          "language": "TTS-Sprache, z. B. de (Google) oder de_DE (Piper)",
+          "sidebar_panel": "Seitenleisten-Eintrag „Durchsage“ anzeigen",
+          "presets": "Schnelltasten für die Seitenleiste (je Feld ein Text)"
         }
       }
     }

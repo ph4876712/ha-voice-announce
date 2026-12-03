@@ -1,13 +1,19 @@
 """Constants for Voice Announce."""
 
 DOMAIN = "voice_announce"
-VERSION = "0.1.10"
+VERSION = "0.2.0"
 
 CONF_DEFAULT_TARGETS = "default_targets"
 CONF_VOLUME = "volume"
 CONF_CHIME = "chime"
 CONF_TTS_ENGINE = "tts_engine"
 CONF_LANGUAGE = "language"
+CONF_SIDEBAR = "sidebar_panel"
+CONF_PRESETS = "presets"
+DEFAULT_PRESETS = ["Essen ist fertig!", "Komme gleich", "Bitte mal kommen"]
+
+PANEL_URL_PATH = "durchsage"
+PANEL_COMPONENT = "voice-announce-panel"
 
 DEFAULT_VOLUME = 35
 DEFAULT_CHIME = True

@@ -5,6 +5,9 @@
 Push-to-talk und Text-Ansagen auf Sonos (und andere Mediaplayer), nutzbar im Dashboard, per Kurzbefehl, von der Uhr und in Automationen.
 
 - **Push-to-talk-Karte:** Raum wählen, Taste halten, sprechen, loslassen.
+- **Schnelltasten:** frei hinterlegbare Texte wie „Essen ist fertig!“ mit einem Tipp ansagen.
+- **Seitenleisten-Eintrag „Durchsage“:** optional, ohne eigenes Dashboard.
+- **Visueller Karten-Editor:** alle Optionen per Klick.
 - **Text ansagen:** per Karte oder mit der Aktion `voice_announce.say` (TTS, z. B. Piper).
 - **Audio ansagen:** mit `voice_announce.play` (MP3, Media-Source oder URL).
 - **Wiederholen:** `voice_announce.replay_last` spielt die letzte Sprachnachricht noch einmal ab.
@@ -12,6 +15,20 @@ Push-to-talk und Text-Ansagen auf Sonos (und andere Mediaplayer), nutzbar im Das
 - **Feste Ansage-Lautstärke.** Musik läuft leiser weiter und ist danach wieder so laut wie vorher (Sonos-Announce-Modus).
 - **Ereignisse** `voice_announce_sent` und `voice_announce_failed` für Automationen.
 - Keine Cloud und kein ffmpeg. Aufnahmen liegen nur kurz im Arbeitsspeicher von HA.
+
+## Schnellstart
+
+1. **Installieren:** In HACS öffnen und herunterladen, danach Home Assistant neu starten.
+
+   [![In HACS öffnen](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=ph4876712&repository=ha-voice-announce&category=integration)
+
+2. **Einrichten:** Einstellungen → Geräte & Dienste → *Integration hinzufügen* → **Voice Announce**. Lautsprecher, Lautstärke, Gong und TTS-Engine wählen und das Häkchen **„Seitenleisten-Eintrag ‚Durchsage‘ anzeigen“** gesetzt lassen.
+
+3. **Loslegen:** In der Seitenleiste auf **Durchsage** tippen, Raum wählen, Taste halten und sprechen, eine Schnelltaste antippen oder Text eingeben.
+
+Wer die Karte lieber in ein eigenes Dashboard setzt: Dashboard bearbeiten → *Karte hinzufügen* → **Voice Announce**. Alle Optionen lassen sich dort per Klick einstellen.
+
+> Für Push-to-talk muss Home Assistant über **HTTPS** geöffnet sein (z. B. Nabu Casa, Tailscale, Reverse Proxy). Sonst gibt der Browser das Mikrofon nicht frei. Text-Ansagen und Schnelltasten funktionieren auch ohne.
 
 ## Installation
 
@@ -52,6 +69,9 @@ remember_selection: false  # letzte Raumauswahl pro Gerät merken
 volume: 40           # Startwert des Reglers (bzw. feste Lautstärke ohne Regler)
 chime: true          # optional
 max_seconds: 120
+presets:             # Schnelltasten
+  - Essen ist fertig!
+  - Komme gleich
 recorder: auto       # auto | mediarecorder | webaudio
 processing: false    # Echo-/Rauschunterdrückung des Geräts (Standard: aus, Pegelanpassung bleibt an)
 debug: false         # true = nach dem Senden Pegel + Knöpfe zum Anhören (Fehlersuche)

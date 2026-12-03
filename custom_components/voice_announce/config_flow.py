@@ -14,9 +14,12 @@ from .const import (
     CONF_CHIME,
     CONF_DEFAULT_TARGETS,
     CONF_LANGUAGE,
+    CONF_PRESETS,
+    CONF_SIDEBAR,
     CONF_TTS_ENGINE,
     CONF_VOLUME,
     DEFAULT_CHIME,
+    DEFAULT_PRESETS,
     DEFAULT_VOLUME,
     DOMAIN,
 )
@@ -43,6 +46,12 @@ def _schema(current: dict[str, Any]) -> vol.Schema:
             vol.Required(
                 CONF_CHIME, default=current.get(CONF_CHIME, DEFAULT_CHIME)
             ): selector.BooleanSelector(),
+            vol.Required(
+                CONF_SIDEBAR, default=current.get(CONF_SIDEBAR, True)
+            ): selector.BooleanSelector(),
+            vol.Optional(
+                CONF_PRESETS, default=current.get(CONF_PRESETS, DEFAULT_PRESETS)
+            ): selector.TextSelector(selector.TextSelectorConfig(multiple=True)),
             vol.Optional(
                 CONF_TTS_ENGINE,
                 description={"suggested_value": current.get(CONF_TTS_ENGINE)},

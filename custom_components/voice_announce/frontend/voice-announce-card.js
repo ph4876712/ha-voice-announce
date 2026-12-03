@@ -12,7 +12,7 @@
  */
 
 const TARGET_RATE = 24000;
-const CARD_VERSION = "0.1.10";
+const CARD_VERSION = "0.2.0";
 
 class VoiceAnnounceCard extends HTMLElement {
   setConfig(config) {
@@ -21,6 +21,10 @@ class VoiceAnnounceCard extends HTMLElement {
       preselect: "none", remember_selection: false, ...config };
     this._selected = null;
     this._built = false;
+  }
+
+  static getConfigElement() {
+    return document.createElement("voice-announce-card-editor");
   }
 
   static getStubConfig() {
@@ -68,6 +72,12 @@ class VoiceAnnounceCard extends HTMLElement {
         .vol-slider { flex: 1; accent-color: var(--primary-color); height: 28px; }
         .vol-val { min-width: 3.2em; text-align: right; font-variant-numeric: tabular-nums;
                    color: var(--secondary-text-color); }
+        .presets { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; margin-top: 12px; }
+        .presets:empty { display: none; }
+        .preset { border: none; border-radius: 16px; padding: 8px 14px; cursor: pointer; font-size: .9em;
+                  background: var(--secondary-background-color, #eee); color: var(--primary-text-color); }
+        .preset:active { transform: scale(.96); }
+        .preset:disabled { opacity: .4; cursor: default; }
         .chips { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 16px; }
         .chip { border: 1px solid var(--divider-color); border-radius: 16px; padding: 6px 12px;
                 cursor: pointer; user-select: none; font-size: 0.9em; background: none;
@@ -115,6 +125,7 @@ class VoiceAnnounceCard extends HTMLElement {
             <button class="play-ha">▶ Umgewandelt (HA)</button>
           </div>` : ""}
         </div>
+        <div class="presets"></div>
         ${this._config.show_text ? `
         <div class="text">
           <input type="text" placeholder="Text ansagen …" enterkeyhint="send">
@@ -145,6 +156,14 @@ class VoiceAnnounceCard extends HTMLElement {
       root.querySelector(".play-local").addEventListener("click", () => this._playUrl(this._lastLocalUrl));
       root.querySelector(".play-ha").addEventListener("click", () => this._playUrl(this._lastHaUrl));
     }
+    const presetBox = root.querySelector(".presets");
+    (this._config.presets || []).filter((t) => t && String(t).trim()).forEach((t) => {
+      const b = document.createElement("button");
+      b.className = "preset";
+      b.textContent = String(t).trim();
+      b.addEventListener("click", () => this._sayText(String(t).trim()));
+      presetBox.appendChild(b);
+    });
     const ptt = root.querySelector(".ptt");
     ptt.addEventListener("pointerdown", (ev) => { ev.preventDefault(); ptt.setPointerCapture?.(ev.pointerId); this._start(); });
     ["pointerup", "pointercancel"].forEach((t) => ptt.addEventListener(t, (ev) => { ev.preventDefault(); this._stop(); }));
@@ -183,6 +202,7 @@ class VoiceAnnounceCard extends HTMLElement {
     if (ptt) ptt.classList.toggle("off", none);
     const send = this._root.querySelector(".send");
     if (send) send.disabled = none;
+    this._root.querySelectorAll(".preset").forEach((b) => { b.disabled = none; });
     const st = this._root.querySelector(".status");
     if (none && st && !st.textContent) this._status("Bitte zuerst einen Raum wählen");
     if (!none && st && st.textContent === "Bitte zuerst einen Raum wählen") this._status("");
@@ -245,6 +265,10 @@ class VoiceAnnounceCard extends HTMLElement {
   async _say(input) {
     const message = input.value.trim();
     if (!message) return;
+    if (await this._sayText(message)) input.value = "";
+  }
+
+  async _sayText(message) {
     const targets = this._targets();
     if (!targets.length) return this._status("Bitte zuerst einen Raum wählen");
     const data = { message, entity_id: targets };
@@ -254,10 +278,11 @@ class VoiceAnnounceCard extends HTMLElement {
     this._status("Sende …");
     try {
       await this._hass.callService("voice_announce", "say", data);
-      input.value = "";
-      this._status("Angesagt ✓");
+      this._status(`Angesagt ✓ „${message}“`);
+      return true;
     } catch (err) {
       this._status("Fehler: " + (err.message || err));
+      return false;
     }
   }
 
@@ -508,6 +533,150 @@ function encodeWav(samples, rate) {
     v.setInt16(44 + i * 2, s < 0 ? s * 0x8000 : s * 0x7fff, true);
   }
   return new Blob([buf], { type: "audio/wav" });
+}
+
+// ---------- Visueller Editor ----------
+const EDITOR_LABELS = {
+  title: "Titel",
+  entities: "Lautsprecher (leer = alle mit Label „sonos“)",
+  preselect: "Vorauswahl beim Öffnen",
+  remember_selection: "Letzte Raumauswahl auf diesem Gerät merken",
+  show_volume: "Lautstärkeregler anzeigen",
+  volume: "Lautstärke (Startwert)",
+  show_text: "Textfeld für Text-Ansagen anzeigen",
+  presets: "Schnelltasten (je Zeile ein Text)",
+  max_seconds: "Maximale Aufnahmedauer",
+  debug: "Diagnose anzeigen (Pegel, Aufnahme anhören)",
+};
+
+class VoiceAnnounceCardEditor extends HTMLElement {
+  setConfig(config) {
+    this._config = { ...config };
+    this._render();
+  }
+
+  set hass(hass) {
+    this._hass = hass;
+    if (this._form) this._form.hass = hass;
+  }
+
+  _schema() {
+    return [
+      { name: "title", selector: { text: {} } },
+      { name: "entities", selector: { entity: { domain: "media_player", multiple: true } } },
+      {
+        name: "preselect",
+        selector: { select: { mode: "dropdown", options: [
+          { value: "none", label: "Kein Raum" },
+          { value: "all", label: "Alle Räume" },
+        ] } },
+      },
+      { name: "remember_selection", selector: { boolean: {} } },
+      { name: "show_volume", selector: { boolean: {} } },
+      { name: "volume", selector: { number: { min: 5, max: 100, step: 5, unit_of_measurement: "%", mode: "slider" } } },
+      { name: "show_text", selector: { boolean: {} } },
+      { name: "presets", selector: { text: { multiple: true } } },
+      { name: "max_seconds", selector: { number: { min: 10, max: 300, step: 10, unit_of_measurement: "s", mode: "box" } } },
+      { name: "debug", selector: { boolean: {} } },
+    ];
+  }
+
+  _data() {
+    const c = this._config || {};
+    return {
+      title: c.title ?? "",
+      entities: (c.entities || []).map((e) => (typeof e === "string" ? e : e.entity)),
+      preselect: Array.isArray(c.preselect) || (typeof c.preselect === "string" && c.preselect.includes("."))
+        ? "none" : (c.preselect || "none"),
+      remember_selection: c.remember_selection ?? false,
+      show_volume: c.show_volume ?? true,
+      volume: c.volume ?? 35,
+      show_text: c.show_text ?? true,
+      presets: c.presets || [],
+      max_seconds: c.max_seconds ?? 120,
+      debug: c.debug ?? false,
+    };
+  }
+
+  _render() {
+    if (!this._form) {
+      this._form = document.createElement("ha-form");
+      this._form.computeLabel = (s) => EDITOR_LABELS[s.name] || s.name;
+      this._form.addEventListener("value-changed", (ev) => this._changed(ev.detail.value));
+      this.appendChild(this._form);
+    }
+    this._form.hass = this._hass;
+    this._form.schema = this._schema();
+    this._form.data = this._data();
+  }
+
+  _changed(value) {
+    const old = this._config || {};
+    // vorhandene Anzeigenamen (entity + name) behalten
+    const names = {};
+    (old.entities || []).forEach((e) => { if (typeof e === "object" && e.name) names[e.entity] = e.name; });
+    const cfg = { ...old, ...value };
+    cfg.entities = (value.entities || []).map((e) => (names[e] ? { entity: e, name: names[e] } : e));
+    if (!cfg.entities.length) delete cfg.entities;
+    if (!cfg.title) delete cfg.title;
+    cfg.presets = (cfg.presets || []).filter((t) => t && String(t).trim());
+    if (!cfg.presets.length) delete cfg.presets;
+    this._config = cfg;
+    this.dispatchEvent(new CustomEvent("config-changed", { detail: { config: cfg }, bubbles: true, composed: true }));
+  }
+}
+
+// ---------- Seitenleisten-Panel ----------
+class VoiceAnnouncePanel extends HTMLElement {
+  set hass(hass) {
+    this._hass = hass;
+    this._render();
+    if (this._card) this._card.hass = hass;
+    if (this._menu) this._menu.hass = hass;
+  }
+
+  set narrow(narrow) {
+    this._narrow = narrow;
+    if (this._menu) this._menu.narrow = narrow;
+  }
+
+  set panel(panel) {
+    this._panel = panel;
+    this._render();
+  }
+
+  _render() {
+    if (this._built || !this._hass) return;
+    this._built = true;
+    const root = this.attachShadow({ mode: "open" });
+    root.innerHTML = `
+      <style>
+        :host { display: block; background: var(--primary-background-color); min-height: 100vh; }
+        .toolbar { display: flex; align-items: center; height: var(--header-height, 56px); padding: 0 12px;
+                   background: var(--app-header-background-color, var(--primary-color));
+                   color: var(--app-header-text-color, var(--text-primary-color, #fff)); font-size: 20px; gap: 8px; }
+        .content { max-width: 560px; margin: 0 auto; padding: 16px; }
+      </style>
+      <div class="toolbar"><span class="menu"></span><span>Durchsage</span></div>
+      <div class="content"></div>`;
+    this._menu = document.createElement("ha-menu-button");
+    this._menu.hass = this._hass;
+    this._menu.narrow = this._narrow;
+    root.querySelector(".menu").appendChild(this._menu);
+    this._card = document.createElement("voice-announce-card");
+    const cfg = { ...((this._panel && this._panel.config && this._panel.config.card) || {}) };
+    delete cfg.title; // Titel steht schon in der Kopfzeile
+    this._card.setConfig(cfg);
+    this._card.hass = this._hass;
+    root.querySelector(".content").appendChild(this._card);
+  }
+}
+
+if (!customElements.get("voice-announce-card-editor")) {
+  customElements.define("voice-announce-card-editor", VoiceAnnounceCardEditor);
+}
+if (!customElements.get("voice-announce-panel")) {
+  customElements.define("voice-announce-panel", VoiceAnnouncePanel);
 }
 
 if (!customElements.get("voice-announce-card")) {

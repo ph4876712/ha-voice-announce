@@ -183,7 +183,7 @@ async def test_level_quiet_voice_gets_gain(hass, hass_client):
     info, client = await _upload_generated(hass, hass_client, "sine=frequency=300:duration=2,volume=0.05")
     assert -55 < info["mean_volume"] < -20, info
     assert 1.5 < info["duration"] < 2.5, info
-    assert 10 <= info["gain_db"] <= 20, info
+    assert 10 <= info["gain_db"] <= 30, info
     assert info["url"].startswith("/api/voice_announce/clip/") and info["url"].endswith(".mp3")
     r = await client.get(info["url"])
     assert r.status == 200
@@ -195,3 +195,27 @@ async def test_level_silence_not_amplified(hass, hass_client):
     info, _ = await _upload_generated(hass, hass_client, "anullsrc=r=48000:cl=mono:d=2")
     assert info["mean_volume"] < -55, info
     assert info["gain_db"] == 0, info
+
+
+async def test_quiet_voice_with_pauses_is_amplified(hass, hass_client):
+    """Wie auf dem iPhone ohne AGC: Spitze ~-31 dB, Mittel < -55 dB durch Pausen -> trotzdem verstaerken."""
+    await _setup(hass, chime=False)
+    async_mock_service(hass, "media_player", "play_media")
+    lavfi = "sine=frequency=300:duration=4,volume='if(lt(mod(t,2),0.4),0.1,0)':eval=frame"
+    info, _ = await _upload_generated(hass, hass_client, lavfi)
+    assert info["mean_volume"] < -45 and -40 < info["max_volume"] < -20, info
+    assert info["gain_db"] >= 20, info
+
+
+async def test_expected_duration_reported(hass, hass_client):
+    await _setup(hass, chime=False)
+    async_mock_service(hass, "media_player", "play_media")
+    import subprocess, tempfile, os
+    path = tempfile.mktemp(suffix=".mp4")
+    subprocess.run(["ffmpeg", "-loglevel", "error", "-f", "lavfi", "-i", "sine=frequency=300:duration=3",
+                    "-c:a", "aac", "-f", "mp4", path], check=True)
+    data = open(path, "rb").read(); os.remove(path)
+    client = await hass_client()
+    r = await client.post("/api/voice_announce/upload?duration=3.0", data=data, headers={"Content-Type": "audio/mp4"})
+    info = await r.json()
+    assert 2.8 < info["duration"] < 3.2, info

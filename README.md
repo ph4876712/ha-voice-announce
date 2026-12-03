@@ -45,11 +45,13 @@ entities:            # optional; ohne Angabe: alle Mediaplayer mit Label „sono
     name: Flur
 show_text: true      # Textfeld für TTS
 show_volume: true    # Lautstärkeregler in der Karte (wird pro Gerät gemerkt)
+preselect: none      # none (Standard) | all | media_player.x | [Liste]
+remember_selection: false  # letzte Raumauswahl pro Gerät merken
 volume: 40           # Startwert des Reglers (bzw. feste Lautstärke ohne Regler)
 chime: true          # optional
 max_seconds: 120
 recorder: auto       # auto | mediarecorder | webaudio
-processing: false    # Echo-/Rauschunterdrückung des Geräts (Standard: aus)
+processing: false    # Echo-/Rauschunterdrückung des Geräts (Standard: aus, Pegelanpassung bleibt an)
 debug: true          # nach dem Senden: Pegel + Knöpfe zum Anhören der Aufnahme
 ```
 

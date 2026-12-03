@@ -12,12 +12,13 @@
  */
 
 const TARGET_RATE = 24000;
-const CARD_VERSION = "0.1.7";
+const CARD_VERSION = "0.1.8";
 
 class VoiceAnnounceCard extends HTMLElement {
   setConfig(config) {
     // recorder: auto | mediarecorder | webaudio; processing: Echo-/Rauschunterdrueckung des Geraets
-    this._config = { show_text: true, max_seconds: 120, recorder: "auto", processing: false, debug: true, show_volume: true, ...config };
+    this._config = { show_text: true, max_seconds: 120, recorder: "auto", processing: false, debug: true, show_volume: true,
+      preselect: "none", remember_selection: false, ...config };
     this._selected = null;
     this._built = false;
   }
@@ -81,7 +82,8 @@ class VoiceAnnounceCard extends HTMLElement {
                -webkit-user-select: none; -webkit-touch-callout: none;
                box-shadow: 0 2px 6px rgba(0,0,0,.25); transition: transform .1s, background .2s; }
         .ptt.rec { background: var(--error-color, #db4437); transform: scale(1.08); }
-        .ptt:disabled { opacity: .5; }
+        .ptt:disabled, .ptt.off { opacity: .4; }
+        .text button:disabled { opacity: .4; cursor: default; }
         .ver { position: absolute; right: 12px; top: 8px; font-size: 10px; opacity: .4; }
         ha-card { position: relative; }
         .dbg { display: flex; gap: 8px; flex-wrap: wrap; justify-content: center; }
@@ -154,8 +156,40 @@ class VoiceAnnounceCard extends HTMLElement {
     }
   }
 
-  _storeKey() {
-    return `voice-announce-volume:${this._config.title || "default"}`;
+  _initialSelection(ents) {
+    if (this._config.remember_selection) {
+      try {
+        const stored = JSON.parse(window.localStorage.getItem(this._storeKey("rooms")) || "null");
+        if (Array.isArray(stored)) return new Set(stored.filter((e) => ents.includes(e)));
+      } catch (e) {}
+    }
+    const pre = this._config.preselect;
+    if (pre === "all") return new Set(ents);
+    if (Array.isArray(pre)) return new Set(pre.filter((e) => ents.includes(e)));
+    if (typeof pre === "string" && pre.includes(".")) return new Set(ents.includes(pre) ? [pre] : []);
+    return new Set();
+  }
+
+  _saveSelection() {
+    this._updateEnabled();
+    if (!this._config.remember_selection) return;
+    try { window.localStorage.setItem(this._storeKey("rooms"), JSON.stringify([...this._selected])); } catch (e) {}
+  }
+
+  _updateEnabled() {
+    if (!this._root) return;
+    const none = !this._targets().length;
+    const ptt = this._root.querySelector(".ptt");
+    if (ptt) ptt.classList.toggle("off", none);
+    const send = this._root.querySelector(".send");
+    if (send) send.disabled = none;
+    const st = this._root.querySelector(".status");
+    if (none && st && !st.textContent) this._status("Bitte zuerst einen Raum wählen");
+    if (!none && st && st.textContent === "Bitte zuerst einen Raum wählen") this._status("");
+  }
+
+  _storeKey(kind = "volume") {
+    return `voice-announce-${kind}:${this._config.title || "default"}`;
   }
 
   _currentVolume() {
@@ -165,7 +199,7 @@ class VoiceAnnounceCard extends HTMLElement {
 
   _renderChips() {
     const ents = this._entities();
-    if (!this._selected) this._selected = new Set(ents);
+    if (!this._selected) this._selected = this._initialSelection(ents);
     const chips = this._root.querySelector(".chips");
     const key = ents.join(",") + "|" + [...this._selected].join(",") +
       "|" + ents.map((e) => this._hass.states[e]?.state).join(",");
@@ -175,17 +209,20 @@ class VoiceAnnounceCard extends HTMLElement {
     const allOn = ents.every((e) => this._selected.has(e));
     chips.appendChild(this._chip("Alle", allOn, () => {
       this._selected = allOn ? new Set() : new Set(ents);
+      this._saveSelection();
       this._renderChips();
     }));
     ents.forEach((e) => {
       const unavailable = !this._hass.states[e] || this._hass.states[e].state === "unavailable";
       const c = this._chip(this._name(e), this._selected.has(e), () => {
         this._selected.has(e) ? this._selected.delete(e) : this._selected.add(e);
+        this._saveSelection();
         this._renderChips();
       });
       if (unavailable) c.classList.add("off");
       chips.appendChild(c);
     });
+    this._updateEnabled();
   }
 
   _chip(label, on, onClick) {
@@ -209,7 +246,7 @@ class VoiceAnnounceCard extends HTMLElement {
     const message = input.value.trim();
     if (!message) return;
     const targets = this._targets();
-    if (!targets.length) return this._status("Bitte mindestens einen Raum wählen");
+    if (!targets.length) return this._status("Bitte zuerst einen Raum wählen");
     const data = { message, entity_id: targets };
     const vol = this._currentVolume();
     if (vol != null) data.volume = vol;
@@ -239,7 +276,7 @@ class VoiceAnnounceCard extends HTMLElement {
     const media = navigator.mediaDevices.getUserMedia({
       audio: this._config.processing
         ? { echoCancellation: true, noiseSuppression: true, autoGainControl: true }
-        : { echoCancellation: false, noiseSuppression: false, autoGainControl: false },
+        : { echoCancellation: false, noiseSuppression: false, autoGainControl: true },
     });
     let stream;
     try {
@@ -297,7 +334,7 @@ class VoiceAnnounceCard extends HTMLElement {
 
   async _start() {
     if (this._rec) return;
-    if (!this._targets().length) return this._status("Bitte mindestens einen Raum wählen");
+    if (!this._targets().length) return this._status("Bitte zuerst einen Raum wählen");
     if (!navigator.mediaDevices?.getUserMedia) {
       return this._status("Mikrofon nicht verfügbar – Dashboard über HTTPS öffnen");
     }
@@ -319,7 +356,9 @@ class VoiceAnnounceCard extends HTMLElement {
         rec.mr = new MediaRecorder(mic.stream);
         rec.mr.ondataavailable = (e) => { if (e.data && e.data.size) rec.chunks.push(e.data); };
         rec.done = new Promise((res) => { rec.mr.onstop = res; });
-        rec.mr.start(250);
+        // Ohne Zeitscheibe aufnehmen: Safari schreibt sonst in jedes Stueck einen eigenen
+        // MP4-Kopf, und ffmpeg liest nur das erste Stueck (Stimme fehlt nach dem Anfang).
+        rec.mr.start();
       } else {
         if (mic.ctx.state !== "running") mic.ctx.resume().catch(() => {});
         rec.rate = mic.ctx.sampleRate;
@@ -370,6 +409,7 @@ class VoiceAnnounceCard extends HTMLElement {
     if (blob.size < 1000) {
       return this._status(`Aufnahme leer (${blob.size} Bytes, ${rec.mode}) – bitte melden`);
     }
+    this._lastDuration = duration;
     this._lastInfo = `${duration.toFixed(1)} s, ${Math.round(blob.size / 1024)} KB, ${rec.mode === "mr" ? (blob.type || "mr") : "wav"}`;
     await this._upload(blob);
   }
@@ -390,6 +430,7 @@ class VoiceAnnounceCard extends HTMLElement {
     this._lastLocalUrl = URL.createObjectURL(wav);
     this._lastHaUrl = null;
     const params = new URLSearchParams({ entity_id: this._targets().join(","), source: "card" });
+    if (this._lastDuration) params.set("duration", this._lastDuration.toFixed(1));
     const vol = this._currentVolume();
     if (vol != null) params.set("volume", vol);
     if (this._config.chime != null) params.set("chime", this._config.chime ? "1" : "0");
@@ -415,8 +456,10 @@ class VoiceAnnounceCard extends HTMLElement {
       const lvl = info.mean_volume != null
         ? ` · Pegel Ø ${info.mean_volume} dB, max ${info.max_volume} dB, +${info.gain_db ?? 0} dB`
         : "";
-      const silent = info.mean_volume != null && info.mean_volume < -55 ? " ⚠️ praktisch still" : "";
-      this._status(`Gesendet ✓ (${this._lastInfo || ""}${lvl})${silent}`);
+      const silent = info.max_volume != null && info.max_volume < -50 ? " ⚠️ praktisch still" : "";
+      const cut = info.duration != null && this._lastDuration && info.duration < this._lastDuration * 0.6
+        ? ` ⚠️ HA liest nur ${info.duration} s` : "";
+      this._status(`Gesendet ✓ (${this._lastInfo || ""}${lvl})${silent}${cut}`);
       const dbg = this._root.querySelector(".dbg");
       if (dbg) dbg.hidden = false;
     } catch (err) {

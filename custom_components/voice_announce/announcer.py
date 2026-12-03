@@ -35,8 +35,8 @@ _LOGGER = logging.getLogger(__name__)
 
 CHIME_RATE = 24000
 CHIME_PAUSE = 0.35  # kleine Luft zwischen Gong und Ansage
-SILENT_DB = -55.0  # mittlerer Pegel darunter = praktisch keine Stimme
-MAX_GAIN_DB = 20.0
+SILENT_PEAK_DB = -50.0  # Spitzenpegel darunter = praktisch keine Stimme
+MAX_GAIN_DB = 30.0
 
 
 def _write_file(fd: int, data: bytes) -> None:
@@ -205,6 +205,7 @@ class Announcer:
         volume: int | None = None,
         chime: bool | None = None,
         source: str = "upload",
+        expected_duration: float | None = None,
     ) -> dict[str, Any]:
         """Play an uploaded recording. Returns info about the stored clip."""
         ext, mime = audio.sniff_extension(raw, content_type)
@@ -232,10 +233,16 @@ class Announcer:
             "output": {"format": ext, "bytes": len(raw)},
             **stats,
         }
-        if stats.get("mean_volume") is not None and stats["mean_volume"] < SILENT_DB:
+        dur = stats.get("duration")
+        if expected_duration and dur is not None and dur < expected_duration * 0.6:
             _LOGGER.warning(
-                "Aufnahme ist praktisch still (mittlerer Pegel %s dB) - Mikrofon liefert kein Signal",
-                stats["mean_volume"],
+                "Aufnahme abgeschnitten: Geraet meldet %.1f s, ffmpeg liest nur %.1f s (Format %s)",
+                expected_duration, dur, in_ext,
+            )
+        if stats.get("max_volume") is not None and stats["max_volume"] < SILENT_PEAK_DB:
+            _LOGGER.warning(
+                "Aufnahme ist praktisch still (Spitze %s dB) - Mikrofon liefert kein Signal",
+                stats["max_volume"],
             )
         await self._announce(
             self.clip_url(token),
@@ -323,7 +330,7 @@ class Announcer:
 
         - with_chime: put the built-in chime in front, so Sonos gets ONE clip
         - normalize: measure the level and raise the peak to about -1 dB, gain
-          capped at +20 dB and never applied to a (nearly) silent recording, so
+          capped at +30 dB and never applied to a (nearly) silent recording, so
           background noise is not pumped up
         Returns (None, stats) if ffmpeg is missing or fails.
         """
@@ -338,8 +345,8 @@ class Announcer:
             gain = 0.0
             if normalize:
                 stats = await self._measure(path)
-                mean_v, max_v = stats.get("mean_volume"), stats.get("max_volume")
-                if mean_v is not None and max_v is not None and mean_v >= SILENT_DB:
+                max_v = stats.get("max_volume")
+                if max_v is not None and max_v >= SILENT_PEAK_DB:
                     gain = max(0.0, min(MAX_GAIN_DB, -1.0 - max_v))
                 stats["gain_db"] = round(gain, 1)
             voice = f"aresample=44100,aformat=sample_rates=44100:channel_layouts=mono,volume={gain}dB"

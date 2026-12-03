@@ -63,8 +63,14 @@ class UploadView(HomeAssistantView):
             chime = q["chime"].lower() in ("1", "true", "yes", "ja", "on")
 
         try:
+            expected = None
+            try:
+                expected = float(q["duration"]) if q.get("duration") else None
+            except ValueError:
+                pass
             info = await announcer.play_clip(
-                raw, content_type, targets, volume, chime, source=q.get("source", "upload")
+                raw, content_type, targets, volume, chime, source=q.get("source", "upload"),
+                expected_duration=expected,
             )
         except HomeAssistantError as err:
             return self.json_message(str(err), HTTPStatus.BAD_GATEWAY)

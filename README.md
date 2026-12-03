@@ -1,3 +1,5 @@
+<img src="custom_components/voice_announce/brand/icon.png" alt="Voice Announce" width="96" align="right">
+
 # Voice Announce für Home Assistant
 
 Push-to-talk und Text-Ansagen auf Sonos (und andere Mediaplayer), nutzbar im Dashboard, per Kurzbefehl, von der Uhr und in Automationen.

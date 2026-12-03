@@ -1,7 +1,7 @@
 """Constants for Voice Announce."""
 
 DOMAIN = "voice_announce"
-VERSION = "0.1.9"
+VERSION = "0.1.10"
 
 CONF_DEFAULT_TARGETS = "default_targets"
 CONF_VOLUME = "volume"

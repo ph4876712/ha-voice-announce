@@ -63,12 +63,12 @@ class UploadView(HomeAssistantView):
             chime = q["chime"].lower() in ("1", "true", "yes", "ja", "on")
 
         try:
-            token = await announcer.play_clip(
+            info = await announcer.play_clip(
                 raw, content_type, targets, volume, chime, source=q.get("source", "upload")
             )
         except HomeAssistantError as err:
             return self.json_message(str(err), HTTPStatus.BAD_GATEWAY)
-        return self.json({"ok": True, "clip": token})
+        return self.json({"ok": True, **info})
 
 
 async def _read_multipart(request: web.Request) -> bytes:

@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 from dataclasses import dataclass
 import logging
+import re
 import secrets
 import time
 from typing import Any
@@ -34,6 +35,8 @@ _LOGGER = logging.getLogger(__name__)
 
 CHIME_RATE = 24000
 CHIME_PAUSE = 0.35  # kleine Luft zwischen Gong und Ansage
+SILENT_DB = -55.0  # mittlerer Pegel darunter = praktisch keine Stimme
+MAX_GAIN_DB = 20.0
 
 
 def _write_file(fd: int, data: bytes) -> None:
@@ -202,13 +205,14 @@ class Announcer:
         volume: int | None = None,
         chime: bool | None = None,
         source: str = "upload",
-    ) -> str:
-        """Play an uploaded recording. Returns the token of the stored clip."""
+    ) -> dict[str, Any]:
+        """Play an uploaded recording. Returns info about the stored clip."""
         ext, mime = audio.sniff_extension(raw, content_type)
+        in_bytes, in_ext = len(raw), ext
         use_chime = self._chime(chime)
         separate_chime = False
         # Bevorzugt: Gong + Stimme mit ffmpeg zu EINER MP3 zusammenfuegen (ein Clip fuer Sonos)
-        mp3 = await self._to_mp3(raw, with_chime=use_chime)
+        mp3, stats = await self._convert(raw, with_chime=use_chime, normalize=True)
         if mp3 is not None:
             raw, ext, mime = mp3, "mp3", "audio/mpeg"
         else:
@@ -221,14 +225,26 @@ class Announcer:
                     separate_chime = True
         token = self.clips.add(raw, mime, ext)
         self.clips.remember_last(token)
+        info: dict[str, Any] = {
+            "clip": token,
+            "url": f"{URL_CLIP}/{token}.{ext}",
+            "input": {"format": in_ext, "bytes": in_bytes},
+            "output": {"format": ext, "bytes": len(raw)},
+            **stats,
+        }
+        if stats.get("mean_volume") is not None and stats["mean_volume"] < SILENT_DB:
+            _LOGGER.warning(
+                "Aufnahme ist praktisch still (mittlerer Pegel %s dB) - Mikrofon liefert kein Signal",
+                stats["mean_volume"],
+            )
         await self._announce(
             self.clip_url(token),
             targets,
             volume,
             separate_chime=separate_chime,
-            event_data={"kind": "voice", "source": source, "clip": f"{token}.{ext}", "bytes": len(raw)},
+            event_data={"kind": "voice", "source": source, **info},
         )
-        return token
+        return info
 
     async def play_media(
         self,
@@ -262,68 +278,101 @@ class Announcer:
         )
 
     # ---------- audio conversion ----------
-    async def _to_mp3(self, raw: bytes, with_chime: bool = False) -> bytes | None:
-        """Convert a recording to 44.1 kHz mono MP3 - the format every Sonos plays.
-
-        With with_chime the built-in chime is put in front, so the speakers get one
-        single clip. The voice is loudness-normalised. Uses the ffmpeg binary that
-        ships with Home Assistant; returns None if ffmpeg is missing or fails.
-        """
-        is_mp3 = raw[:3] == b"ID3" or (len(raw) > 1 and raw[0] == 0xFF and raw[1] & 0xE0 == 0xE0)
-        if is_mp3 and not with_chime:
-            return None
-        binary = "ffmpeg"
+    def _ffmpeg(self) -> str:
         try:
             from homeassistant.components.ffmpeg import get_ffmpeg_manager
 
-            binary = get_ffmpeg_manager(self.hass).binary
+            return get_ffmpeg_manager(self.hass).binary
         except Exception:  # noqa: BLE001 - ffmpeg-Integration nicht geladen
-            pass
+            return "ffmpeg"
+
+    async def _run(self, *args: str) -> tuple[int, bytes, bytes]:
+        proc = await asyncio.create_subprocess_exec(
+            self._ffmpeg(), "-hide_banner", "-nostdin", *args,
+            stdin=asyncio.subprocess.DEVNULL,
+            stdout=asyncio.subprocess.PIPE,
+            stderr=asyncio.subprocess.PIPE,
+        )
+        out, err = await asyncio.wait_for(proc.communicate(), timeout=30)
+        return proc.returncode or 0, out, err
+
+    async def _measure(self, path: str) -> dict[str, Any]:
+        """Mittleren und maximalen Pegel sowie Dauer der Aufnahme messen (ffmpeg volumedetect)."""
+        _, _, err = await self._run("-i", path, "-af", "volumedetect", "-f", "null", "-")
+        text = err.decode(errors="ignore")
+
+        def num(pattern: str) -> float | None:
+            m = re.search(pattern, text)
+            return float(m.group(1)) if m else None
+
+        dur = None
+        times = re.findall(r"time=(\d+):(\d+):(\d+(?:\.\d+)?)", text)
+        if times:
+            h, mi, se = times[-1]
+            dur = round(int(h) * 3600 + int(mi) * 60 + float(se), 2)
+        return {
+            "mean_volume": num(r"mean_volume:\s*(-?[\d.]+|-inf) dB") if "mean_volume: -inf" not in text else -99.0,
+            "max_volume": num(r"max_volume:\s*(-?[\d.]+) dB") if "max_volume: -inf" not in text else -99.0,
+            "duration": dur,
+        }
+
+    async def _convert(
+        self, raw: bytes, with_chime: bool = False, normalize: bool = False
+    ) -> tuple[bytes | None, dict[str, Any]]:
+        """Convert a recording to 44.1 kHz mono MP3 - the format every Sonos plays.
+
+        - with_chime: put the built-in chime in front, so Sonos gets ONE clip
+        - normalize: measure the level and raise the peak to about -1 dB, gain
+          capped at +20 dB and never applied to a (nearly) silent recording, so
+          background noise is not pumped up
+        Returns (None, stats) if ffmpeg is missing or fails.
+        """
+        stats: dict[str, Any] = {}
         import tempfile
 
         # Ueber Temp-Dateien statt Pipe: MP4 aus iOS hat den Index oft am Dateiende
         fd, path = tempfile.mkstemp(prefix="voice_announce_")
         chime_path = None
-        cmd = [binary, "-hide_banner", "-loglevel", "error"]
         try:
             await self.hass.async_add_executor_job(_write_file, fd, raw)
+            gain = 0.0
+            if normalize:
+                stats = await self._measure(path)
+                mean_v, max_v = stats.get("mean_volume"), stats.get("max_volume")
+                if mean_v is not None and max_v is not None and mean_v >= SILENT_DB:
+                    gain = max(0.0, min(MAX_GAIN_DB, -1.0 - max_v))
+                stats["gain_db"] = round(gain, 1)
+            voice = f"aresample=44100,aformat=sample_rates=44100:channel_layouts=mono,volume={gain}dB"
+            cmd = ["-loglevel", "error", "-fflags", "+genpts"]
             if with_chime:
                 cfd, chime_path = tempfile.mkstemp(prefix="voice_announce_chime_", suffix=".wav")
                 await self.hass.async_add_executor_job(_write_file, cfd, audio.chime_wav(44100))
                 cmd += [
                     "-i", chime_path, "-i", path, "-filter_complex",
                     "[0:a]aformat=sample_rates=44100:channel_layouts=mono[c];"
-                    "[1:a]aformat=sample_rates=44100:channel_layouts=mono,"
-                    "loudnorm=I=-16:TP=-1.5:LRA=11,aresample=44100[v];"
-                    "[c][v]concat=n=2:v=0:a=1[out]",
+                    f"[1:a]{voice}[v];[c][v]concat=n=2:v=0:a=1[out]",
                     "-map", "[out]",
                 ]
             else:
-                cmd += ["-i", path, "-af", "loudnorm=I=-16:TP=-1.5:LRA=11,aresample=44100", "-ac", "1"]
-            cmd += ["-ar", "44100", "-b:a", "128k", "-f", "mp3", "pipe:1"]
-            proc = await asyncio.create_subprocess_exec(
-                *cmd,
-                stdin=asyncio.subprocess.DEVNULL,
-                stdout=asyncio.subprocess.PIPE,
-                stderr=asyncio.subprocess.PIPE,
-            )
-            out, err = await asyncio.wait_for(proc.communicate(), timeout=30)
+                cmd += ["-i", path, "-af", voice]
+            cmd += ["-ar", "44100", "-ac", "1", "-b:a", "128k", "-f", "mp3", "pipe:1"]
+            code, out, err = await self._run(*cmd)
         except (OSError, asyncio.TimeoutError) as exc:
-            _LOGGER.warning("ffmpeg nicht nutzbar (%s): %s", binary, exc)
-            return None
+            _LOGGER.warning("ffmpeg nicht nutzbar (%s): %s", self._ffmpeg(), exc)
+            return None, stats
         finally:
             await self.hass.async_add_executor_job(_remove_file, path)
             if chime_path:
                 await self.hass.async_add_executor_job(_remove_file, chime_path)
-        if proc.returncode != 0 or not out:
+        if code != 0 or not out:
             _LOGGER.warning("ffmpeg-Umwandlung fehlgeschlagen: %s", err.decode(errors="ignore")[:500])
-            return None
-        _LOGGER.debug("Aufnahme umgewandelt: %s -> %s Bytes MP3 (Gong: %s)", len(raw), len(out), with_chime)
-        return out
+            return None, stats
+        _LOGGER.debug("Aufnahme umgewandelt: %s -> %s Bytes MP3, %s", len(raw), len(out), stats)
+        return out, stats
 
     async def async_prepare(self) -> None:
         """Convert the built-in chime to MP3 once at startup."""
-        mp3 = await self._to_mp3(audio.chime_wav(CHIME_RATE), with_chime=False)
+        mp3, _ = await self._convert(audio.chime_wav(CHIME_RATE))
         if mp3 is not None:
             self._chime_token = self.clips.add(mp3, "audio/mpeg", "mp3", ttl=10 * 365 * 24 * 3600)
 

@@ -47,6 +47,9 @@ show_text: true      # Textfeld für TTS
 volume: 40           # optional, sonst Integrations-Standard
 chime: true          # optional
 max_seconds: 120
+recorder: auto       # auto | mediarecorder | webaudio
+processing: false    # Echo-/Rauschunterdrückung des Geräts (Standard: aus)
+debug: true          # nach dem Senden: Pegel + Knöpfe zum Anhören der Aufnahme
 ```
 
 Die Karte wird von der Integration automatisch mitgeladen. Eine Ressource musst du nicht anlegen.

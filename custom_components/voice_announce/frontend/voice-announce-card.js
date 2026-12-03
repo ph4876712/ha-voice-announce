@@ -12,11 +12,12 @@
  */
 
 const TARGET_RATE = 24000;
-const CARD_VERSION = "0.1.5";
+const CARD_VERSION = "0.1.6";
 
 class VoiceAnnounceCard extends HTMLElement {
   setConfig(config) {
-    this._config = { show_text: true, max_seconds: 120, ...config };
+    // recorder: auto | mediarecorder | webaudio; processing: Echo-/Rauschunterdrueckung des Geraets
+    this._config = { show_text: true, max_seconds: 120, recorder: "auto", processing: false, debug: true, ...config };
     this._selected = null;
     this._built = false;
   }
@@ -79,6 +80,10 @@ class VoiceAnnounceCard extends HTMLElement {
         .ptt:disabled { opacity: .5; }
         .ver { position: absolute; right: 12px; top: 8px; font-size: 10px; opacity: .4; }
         ha-card { position: relative; }
+        .dbg { display: flex; gap: 8px; flex-wrap: wrap; justify-content: center; }
+        .dbg[hidden] { display: none; }
+        .dbg button { font-size: .8em; padding: 6px 10px; border-radius: 14px; cursor: pointer;
+                      border: 1px solid var(--divider-color); background: none; color: var(--primary-text-color); }
         .status { min-height: 1.4em; font-size: .9em; color: var(--secondary-text-color); text-align: center; }
         .text { display: flex; gap: 8px; margin-top: 16px; }
         .text input { flex: 1; padding: 10px; border-radius: 8px; border: 1px solid var(--divider-color);
@@ -93,6 +98,10 @@ class VoiceAnnounceCard extends HTMLElement {
         <div class="ptt-wrap">
           <button class="ptt">Halten<br>zum Sprechen</button>
           <div class="status"></div>
+          ${this._config.debug ? `<div class="dbg" hidden>
+            <button class="play-local">▶ Aufnahme (iPhone)</button>
+            <button class="play-ha">▶ Umgewandelt (HA)</button>
+          </div>` : ""}
         </div>
         ${this._config.show_text ? `
         <div class="text">
@@ -101,6 +110,10 @@ class VoiceAnnounceCard extends HTMLElement {
         </div>` : ""}
       </ha-card>`;
     this._root = root;
+    if (this._config.debug) {
+      root.querySelector(".play-local").addEventListener("click", () => this._playUrl(this._lastLocalUrl));
+      root.querySelector(".play-ha").addEventListener("click", () => this._playUrl(this._lastHaUrl));
+    }
     const ptt = root.querySelector(".ptt");
     ptt.addEventListener("pointerdown", (ev) => { ev.preventDefault(); ptt.setPointerCapture?.(ev.pointerId); this._start(); });
     ["pointerup", "pointercancel"].forEach((t) => ptt.addEventListener(t, (ev) => { ev.preventDefault(); this._stop(); }));
@@ -185,7 +198,9 @@ class VoiceAnnounceCard extends HTMLElement {
     if (this._micAlive()) return this._mic;
     this._closeMic();
     const media = navigator.mediaDevices.getUserMedia({
-      audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
+      audio: this._config.processing
+        ? { echoCancellation: true, noiseSuppression: true, autoGainControl: true }
+        : { echoCancellation: false, noiseSuppression: false, autoGainControl: false },
     });
     let stream;
     try {
@@ -198,7 +213,9 @@ class VoiceAnnounceCard extends HTMLElement {
       media.then((st) => st.getTracks().forEach((t) => t.stop())).catch(() => {});
       throw err;
     }
-    const mic = { stream, mode: window.MediaRecorder ? "mr" : "wa" };
+    const want = this._config.recorder;
+    const mode = want === "webaudio" ? "wa" : (want === "mediarecorder" || window.MediaRecorder) && window.MediaRecorder ? "mr" : "wa";
+    const mic = { stream, mode };
     if (mic.mode === "wa") {
       const AC = window.AudioContext || window.webkitAudioContext;
       mic.ctx = new AC();
@@ -322,7 +339,17 @@ class VoiceAnnounceCard extends HTMLElement {
     this._root.querySelector(".ptt").classList.remove("rec");
   }
 
+  _playUrl(url) {
+    if (!url) return;
+    try { if (this._player) this._player.pause(); } catch (e) {}
+    this._player = new Audio(url);
+    this._player.play().catch((err) => this._status("Abspielen fehlgeschlagen: " + (err.message || err)));
+  }
+
   async _upload(wav) {
+    if (this._lastLocalUrl) URL.revokeObjectURL(this._lastLocalUrl);
+    this._lastLocalUrl = URL.createObjectURL(wav);
+    this._lastHaUrl = null;
     const params = new URLSearchParams({ entity_id: this._targets().join(","), source: "card" });
     if (this._config.volume != null) params.set("volume", this._config.volume);
     if (this._config.chime != null) params.set("chime", this._config.chime ? "1" : "0");
@@ -342,7 +369,16 @@ class VoiceAnnounceCard extends HTMLElement {
         try { msg = (await resp.json()).message || msg; } catch (e) {}
         throw new Error(msg);
       }
-      this._status(`Gesendet ✓ (${this._lastInfo || ""})`);
+      let info = {};
+      try { info = await resp.json(); } catch (e) {}
+      this._lastHaUrl = info.url || null;
+      const lvl = info.mean_volume != null
+        ? ` · Pegel Ø ${info.mean_volume} dB, max ${info.max_volume} dB, +${info.gain_db ?? 0} dB`
+        : "";
+      const silent = info.mean_volume != null && info.mean_volume < -55 ? " ⚠️ praktisch still" : "";
+      this._status(`Gesendet ✓ (${this._lastInfo || ""}${lvl})${silent}`);
+      const dbg = this._root.querySelector(".dbg");
+      if (dbg) dbg.hidden = false;
     } catch (err) {
       this._status("Fehler: " + (err.message || err));
     }

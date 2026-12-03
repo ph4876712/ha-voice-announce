@@ -163,3 +163,35 @@ async def test_fragmented_ios_mp4(hass, hass_client):
     dur = float(subprocess.run(["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", p],
                                capture_output=True, text=True).stdout.strip()); os.remove(p)
     assert 4.0 < dur < 5.2, dur
+
+
+async def _upload_generated(hass, hass_client, lavfi: str):
+    import subprocess, tempfile, os
+    path = tempfile.mktemp(suffix=".mp4")
+    subprocess.run(["ffmpeg", "-loglevel", "error", "-f", "lavfi", "-i", lavfi, "-c:a", "aac",
+                    "-movflags", "frag_keyframe+empty_moov", "-f", "mp4", path], check=True)
+    data = open(path, "rb").read(); os.remove(path)
+    client = await hass_client()
+    r = await client.post("/api/voice_announce/upload", data=data, headers={"Content-Type": "audio/mp4"})
+    assert r.status == 200, await r.text()
+    return await r.json(), client
+
+
+async def test_level_quiet_voice_gets_gain(hass, hass_client):
+    await _setup(hass, chime=False)
+    async_mock_service(hass, "media_player", "play_media")
+    info, client = await _upload_generated(hass, hass_client, "sine=frequency=300:duration=2,volume=0.05")
+    assert -55 < info["mean_volume"] < -20, info
+    assert 1.5 < info["duration"] < 2.5, info
+    assert 10 <= info["gain_db"] <= 20, info
+    assert info["url"].startswith("/api/voice_announce/clip/") and info["url"].endswith(".mp3")
+    r = await client.get(info["url"])
+    assert r.status == 200
+
+
+async def test_level_silence_not_amplified(hass, hass_client):
+    await _setup(hass, chime=False)
+    async_mock_service(hass, "media_player", "play_media")
+    info, _ = await _upload_generated(hass, hass_client, "anullsrc=r=48000:cl=mono:d=2")
+    assert info["mean_volume"] < -55, info
+    assert info["gain_db"] == 0, info

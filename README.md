@@ -52,7 +52,7 @@ chime: true          # optional
 max_seconds: 120
 recorder: auto       # auto | mediarecorder | webaudio
 processing: false    # Echo-/Rauschunterdrückung des Geräts (Standard: aus, Pegelanpassung bleibt an)
-debug: true          # nach dem Senden: Pegel + Knöpfe zum Anhören der Aufnahme
+debug: false         # true = nach dem Senden Pegel + Knöpfe zum Anhören (Fehlersuche)
 ```
 
 Die Karte wird von der Integration automatisch mitgeladen. Eine Ressource musst du nicht anlegen.

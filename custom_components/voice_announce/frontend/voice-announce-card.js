@@ -12,12 +12,12 @@
  */
 
 const TARGET_RATE = 24000;
-const CARD_VERSION = "0.1.8";
+const CARD_VERSION = "0.1.9";
 
 class VoiceAnnounceCard extends HTMLElement {
   setConfig(config) {
     // recorder: auto | mediarecorder | webaudio; processing: Echo-/Rauschunterdrueckung des Geraets
-    this._config = { show_text: true, max_seconds: 120, recorder: "auto", processing: false, debug: true, show_volume: true,
+    this._config = { show_text: true, max_seconds: 120, recorder: "auto", processing: false, debug: false, show_volume: true,
       preselect: "none", remember_selection: false, ...config };
     this._selected = null;
     this._built = false;

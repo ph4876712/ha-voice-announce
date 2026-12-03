@@ -12,12 +12,12 @@
  */
 
 const TARGET_RATE = 24000;
-const CARD_VERSION = "0.1.6";
+const CARD_VERSION = "0.1.7";
 
 class VoiceAnnounceCard extends HTMLElement {
   setConfig(config) {
     // recorder: auto | mediarecorder | webaudio; processing: Echo-/Rauschunterdrueckung des Geraets
-    this._config = { show_text: true, max_seconds: 120, recorder: "auto", processing: false, debug: true, ...config };
+    this._config = { show_text: true, max_seconds: 120, recorder: "auto", processing: false, debug: true, show_volume: true, ...config };
     this._selected = null;
     this._built = false;
   }
@@ -63,6 +63,10 @@ class VoiceAnnounceCard extends HTMLElement {
       <style>
         ha-card { padding: 16px; }
         .title { font-size: 1.2em; font-weight: 500; margin-bottom: 12px; }
+        .vol { display: flex; align-items: center; gap: 10px; margin: 0 0 16px; }
+        .vol-slider { flex: 1; accent-color: var(--primary-color); height: 28px; }
+        .vol-val { min-width: 3.2em; text-align: right; font-variant-numeric: tabular-nums;
+                   color: var(--secondary-text-color); }
         .chips { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 16px; }
         .chip { border: 1px solid var(--divider-color); border-radius: 16px; padding: 6px 12px;
                 cursor: pointer; user-select: none; font-size: 0.9em; background: none;
@@ -95,6 +99,12 @@ class VoiceAnnounceCard extends HTMLElement {
         <div class="ver">v${CARD_VERSION}</div>
         ${this._config.title ? `<div class="title">${this._config.title}</div>` : ""}
         <div class="chips"></div>
+        ${this._config.show_volume ? `
+        <div class="vol">
+          <span class="vol-icon">🔊</span>
+          <input type="range" min="5" max="100" step="5" class="vol-slider" aria-label="Lautstärke">
+          <span class="vol-val"></span>
+        </div>` : ""}
         <div class="ptt-wrap">
           <button class="ptt">Halten<br>zum Sprechen</button>
           <div class="status"></div>
@@ -110,6 +120,25 @@ class VoiceAnnounceCard extends HTMLElement {
         </div>` : ""}
       </ha-card>`;
     this._root = root;
+    if (this._config.show_volume) {
+      const slider = root.querySelector(".vol-slider");
+      const label = root.querySelector(".vol-val");
+      let initial = this._config.volume ?? 35;
+      try {
+        const stored = window.localStorage.getItem(this._storeKey());
+        if (stored !== null && !isNaN(+stored)) initial = +stored;
+      } catch (e) {}
+      this._volume = initial;
+      slider.value = initial;
+      label.textContent = `${initial} %`;
+      slider.addEventListener("input", () => {
+        this._volume = +slider.value;
+        label.textContent = `${slider.value} %`;
+      });
+      slider.addEventListener("change", () => {
+        try { window.localStorage.setItem(this._storeKey(), String(this._volume)); } catch (e) {}
+      });
+    }
     if (this._config.debug) {
       root.querySelector(".play-local").addEventListener("click", () => this._playUrl(this._lastLocalUrl));
       root.querySelector(".play-ha").addEventListener("click", () => this._playUrl(this._lastHaUrl));
@@ -123,6 +152,15 @@ class VoiceAnnounceCard extends HTMLElement {
       root.querySelector(".send").addEventListener("click", () => this._say(input));
       input.addEventListener("keydown", (ev) => { if (ev.key === "Enter") this._say(input); });
     }
+  }
+
+  _storeKey() {
+    return `voice-announce-volume:${this._config.title || "default"}`;
+  }
+
+  _currentVolume() {
+    if (this._config.show_volume && this._volume != null) return this._volume;
+    return this._config.volume;
   }
 
   _renderChips() {
@@ -173,7 +211,8 @@ class VoiceAnnounceCard extends HTMLElement {
     const targets = this._targets();
     if (!targets.length) return this._status("Bitte mindestens einen Raum wählen");
     const data = { message, entity_id: targets };
-    if (this._config.volume != null) data.volume = this._config.volume;
+    const vol = this._currentVolume();
+    if (vol != null) data.volume = vol;
     if (this._config.chime != null) data.chime = this._config.chime;
     this._status("Sende …");
     try {
@@ -351,7 +390,8 @@ class VoiceAnnounceCard extends HTMLElement {
     this._lastLocalUrl = URL.createObjectURL(wav);
     this._lastHaUrl = null;
     const params = new URLSearchParams({ entity_id: this._targets().join(","), source: "card" });
-    if (this._config.volume != null) params.set("volume", this._config.volume);
+    const vol = this._currentVolume();
+    if (vol != null) params.set("volume", vol);
     if (this._config.chime != null) params.set("chime", this._config.chime ? "1" : "0");
     const path = `/api/voice_announce/upload?${params}`;
     const init = { method: "POST", headers: { "Content-Type": (wav.type || "audio/wav").split(";")[0] }, body: wav };

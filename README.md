@@ -44,7 +44,8 @@ entities:            # optional; ohne Angabe: alle Mediaplayer mit Label „sono
   - entity: media_player.flur_og
     name: Flur
 show_text: true      # Textfeld für TTS
-volume: 40           # optional, sonst Integrations-Standard
+show_volume: true    # Lautstärkeregler in der Karte (wird pro Gerät gemerkt)
+volume: 40           # Startwert des Reglers (bzw. feste Lautstärke ohne Regler)
 chime: true          # optional
 max_seconds: 120
 recorder: auto       # auto | mediarecorder | webaudio

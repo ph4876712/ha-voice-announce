@@ -17,6 +17,8 @@ async def _setup(hass: HomeAssistant, **opts):
     hass.config.internal_url = "http://192.168.1.10:8123"
     hass.config.components.add("frontend")  # hass_frontend ist im Test nicht installiert
     hass.config.components.add("panel_custom")
+    for e in SPK + ["media_player.wohnzimmer"]:
+        hass.states.async_set(e, "idle")
     entry = MockConfigEntry(domain=DOMAIN, data={}, options={"default_targets": SPK, "volume": 30, "chime": True, **opts})
     entry.add_to_hass(hass)
     with patch("custom_components.voice_announce.add_extra_js_url"):
@@ -240,3 +242,15 @@ async def test_no_panel_without_option(hass):
     with patch("custom_components.voice_announce.panel_custom.async_register_panel") as reg:
         await _setup(hass)
         reg.assert_not_called()
+
+
+
+async def test_unknown_speaker_is_reported(hass):
+    import pytest
+    from homeassistant.exceptions import HomeAssistantError
+    await _setup(hass, chime=False, tts_engine="tts.piper")
+    async_mock_service(hass, "media_player", "play_media")
+    with pytest.raises(HomeAssistantError, match="Unbekannter Lautsprecher: media_player.gibtsnicht"):
+        await hass.services.async_call(
+            DOMAIN, "play", {"media_content_id": "media-source://x", "entity_id": "media_player.gibtsnicht"}, blocking=True
+        )

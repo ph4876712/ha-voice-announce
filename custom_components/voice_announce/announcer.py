@@ -134,6 +134,10 @@ class Announcer:
             raise HomeAssistantError(
                 "Keine Lautsprecher angegeben und keine Standard-Lautsprecher konfiguriert"
             )
+        unknown = [e for e in result if self.hass.states.get(e) is None]
+        if unknown:
+            # HA ignoriert unbekannte Entitaeten stillschweigend -> lieber klar melden
+            raise HomeAssistantError(f"Unbekannter Lautsprecher: {', '.join(unknown)}")
         return result
 
     def _volume(self, volume: int | None) -> int | None:

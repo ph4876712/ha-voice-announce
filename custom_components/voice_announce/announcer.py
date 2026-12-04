@@ -185,7 +185,10 @@ class Announcer:
         # Deshalb mehrere Schreibweisen probieren, zuletzt die Standardsprache der Engine.
         # Eine Stimme wird nur mitgegeben, wenn gesetzt; kennt die Engine keine Stimmen
         # (z. B. Google), wird ohne Stimme angesagt statt abzubrechen.
-        option_sets = [{"voice": voice}, None] if voice else [None]
+        # Immer MP3 anfordern: Engines wie Piper liefern sonst WAV, das Sonos als
+        # Durchsage nicht abspielt (Google liefert ohnehin MP3).
+        mp3 = {"preferred_format": "mp3", "preferred_sample_rate": 44100, "preferred_sample_channels": 1}
+        option_sets = ([{**mp3, "voice": voice}] if voice else []) + [mp3, None]
         for options in option_sets:
             for lang in _language_candidates(language):
                 try:
@@ -196,7 +199,7 @@ class Announcer:
                 except Exception as err:  # noqa: BLE001 - vol.Invalid oder HomeAssistantError
                     last_err = err
             if media_id is not None:
-                if options is None and voice:
+                if voice and (options is None or "voice" not in options):
                     used_voice = None
                     _LOGGER.warning("TTS-Engine %s unterstuetzt die Stimme '%s' nicht - Standardstimme", engine, voice)
                 break

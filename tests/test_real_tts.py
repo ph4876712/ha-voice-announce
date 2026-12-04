@@ -28,6 +28,7 @@ async def test_voice_falls_back_when_engine_has_no_voices(hass):
     await hass.services.async_call(DOMAIN, "say", {"message": "Hallo"}, blocking=True)
     assert "language=de" in calls[0].data["media_content_id"]
     assert "voice" not in calls[0].data["media_content_id"]
+    assert "preferred_format" in calls[0].data["media_content_id"]
 
 
 async def test_voice_passed_when_supported(hass):
@@ -36,7 +37,8 @@ async def test_voice_passed_when_supported(hass):
     calls = async_mock_service(hass, "media_player", "play_media")
     with patch("homeassistant.components.tts.media_source.generate_media_source_id", return_value="media-source://tts/x") as gen:
         await hass.services.async_call(DOMAIN, "say", {"message": "Hallo", "voice": "de_DE-thorsten-medium"}, blocking=True)
-    assert gen.call_args.kwargs["options"] == {"voice": "de_DE-thorsten-medium"}
+    assert gen.call_args.kwargs["options"]["voice"] == "de_DE-thorsten-medium"
+    assert gen.call_args.kwargs["options"]["preferred_format"] == "mp3"
 
 
 async def test_list_voices_google(hass):
@@ -49,3 +51,5 @@ async def test_list_voices_google(hass):
     resp = await hass.services.async_call(DOMAIN, "list_voices", {"tts_engine": engine}, blocking=True, return_response=True)
     assert resp["engine"] == engine
     assert "de" in resp["languages"]
+
+

@@ -12,7 +12,7 @@
  */
 
 const TARGET_RATE = 24000;
-const CARD_VERSION = "0.3.0";
+const CARD_VERSION = "0.3.1";
 
 class VoiceAnnounceCard extends HTMLElement {
   setConfig(config) {

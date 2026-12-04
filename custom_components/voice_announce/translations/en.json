@@ -11,7 +11,8 @@
           "tts_engine": "TTS engine (empty = first found)",
           "language": "TTS language, e.g. de (Google) or de_DE (Piper)",
           "sidebar_panel": "Show “Durchsage” in the sidebar",
-          "presets": "Quick buttons for the sidebar (one text per field)"
+          "presets": "Quick buttons for the sidebar (one text per field)",
+          "voice": "Voice (optional, e.g. de_DE-kerstin-low – see action “List voices”)"
         }
       }
     },
@@ -30,7 +31,8 @@
           "tts_engine": "TTS engine (empty = first found)",
           "language": "TTS language, e.g. de (Google) or de_DE (Piper)",
           "sidebar_panel": "Show “Durchsage” in the sidebar",
-          "presets": "Quick buttons for the sidebar (one text per field)"
+          "presets": "Quick buttons for the sidebar (one text per field)",
+          "voice": "Voice (optional, e.g. de_DE-kerstin-low – see action “List voices”)"
         }
       }
     }
@@ -63,6 +65,10 @@
         "chime": {
           "name": "Chime",
           "description": "Play a chime before the announcement."
+        },
+        "voice": {
+          "name": "Voice",
+          "description": "Overrides the default voice (only engines with voices, e.g. Piper)."
         }
       }
     },
@@ -99,6 +105,20 @@
         "volume": {
           "name": "Volume",
           "description": "Announcement volume in percent."
+        }
+      }
+    },
+    "list_voices": {
+      "name": "List voices",
+      "description": "Shows the voices of a TTS engine.",
+      "fields": {
+        "tts_engine": {
+          "name": "TTS-Engine",
+          "description": "Empty = default engine."
+        },
+        "language": {
+          "name": "Language",
+          "description": "e.g. de_DE"
         }
       }
     }

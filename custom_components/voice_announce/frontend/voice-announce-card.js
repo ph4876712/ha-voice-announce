@@ -12,7 +12,7 @@
  */
 
 const TARGET_RATE = 24000;
-const CARD_VERSION = "0.2.0";
+const CARD_VERSION = "0.3.0";
 
 class VoiceAnnounceCard extends HTMLElement {
   setConfig(config) {
@@ -275,6 +275,7 @@ class VoiceAnnounceCard extends HTMLElement {
     const vol = this._currentVolume();
     if (vol != null) data.volume = vol;
     if (this._config.chime != null) data.chime = this._config.chime;
+    if (this._config.voice) data.voice = this._config.voice;
     this._status("Sende …");
     try {
       await this._hass.callService("voice_announce", "say", data);
@@ -545,6 +546,7 @@ const EDITOR_LABELS = {
   volume: "Lautstärke (Startwert)",
   show_text: "Textfeld für Text-Ansagen anzeigen",
   presets: "Schnelltasten (je Zeile ein Text)",
+  voice: "Stimme für Text-Ansagen (leer = Standard der Integration)",
   max_seconds: "Maximale Aufnahmedauer",
   debug: "Diagnose anzeigen (Pegel, Aufnahme anhören)",
 };
@@ -576,6 +578,7 @@ class VoiceAnnounceCardEditor extends HTMLElement {
       { name: "volume", selector: { number: { min: 5, max: 100, step: 5, unit_of_measurement: "%", mode: "slider" } } },
       { name: "show_text", selector: { boolean: {} } },
       { name: "presets", selector: { text: { multiple: true } } },
+      { name: "voice", selector: { text: {} } },
       { name: "max_seconds", selector: { number: { min: 10, max: 300, step: 10, unit_of_measurement: "s", mode: "box" } } },
       { name: "debug", selector: { boolean: {} } },
     ];
@@ -593,6 +596,7 @@ class VoiceAnnounceCardEditor extends HTMLElement {
       volume: c.volume ?? 35,
       show_text: c.show_text ?? true,
       presets: c.presets || [],
+      voice: c.voice ?? "",
       max_seconds: c.max_seconds ?? 120,
       debug: c.debug ?? false,
     };
@@ -619,6 +623,7 @@ class VoiceAnnounceCardEditor extends HTMLElement {
     cfg.entities = (value.entities || []).map((e) => (names[e] ? { entity: e, name: names[e] } : e));
     if (!cfg.entities.length) delete cfg.entities;
     if (!cfg.title) delete cfg.title;
+    if (!cfg.voice) delete cfg.voice;
     cfg.presets = (cfg.presets || []).filter((t) => t && String(t).trim());
     if (!cfg.presets.length) delete cfg.presets;
     this._config = cfg;

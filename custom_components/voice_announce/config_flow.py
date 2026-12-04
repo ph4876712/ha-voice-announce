@@ -17,6 +17,7 @@ from .const import (
     CONF_PRESETS,
     CONF_SIDEBAR,
     CONF_TTS_ENGINE,
+    CONF_VOICE,
     CONF_VOLUME,
     DEFAULT_CHIME,
     DEFAULT_PRESETS,
@@ -59,6 +60,10 @@ def _schema(current: dict[str, Any]) -> vol.Schema:
             vol.Optional(
                 CONF_LANGUAGE,
                 description={"suggested_value": current.get(CONF_LANGUAGE)},
+            ): selector.TextSelector(),
+            vol.Optional(
+                CONF_VOICE,
+                description={"suggested_value": current.get(CONF_VOICE)},
             ): selector.TextSelector(),
         }
     )

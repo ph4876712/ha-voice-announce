@@ -22,6 +22,7 @@ from .const import (
     CONF_DEFAULT_TARGETS,
     CONF_LANGUAGE,
     CONF_TTS_ENGINE,
+    CONF_VOICE,
     CONF_VOLUME,
     DEFAULT_CHIME,
     DEFAULT_VOLUME,
@@ -165,6 +166,7 @@ class Announcer:
         engine: str | None = None,
         language: str | None = None,
         source: str = "service",
+        voice: str | None = None,
     ) -> None:
         from homeassistant.components.tts.media_source import generate_media_source_id
 
@@ -175,18 +177,29 @@ class Announcer:
                 raise HomeAssistantError("Keine TTS-Engine gefunden (z. B. Piper einrichten)")
             engine = engines[0]
         language = (language or self._opts.get(CONF_LANGUAGE) or "").strip() or None
+        voice = (voice or self._opts.get(CONF_VOICE) or "").strip() or None
         media_id = None
         last_err: Exception | None = None
+        used_voice = voice
         # Engines nutzen unterschiedliche Sprachcodes (Google: "de", Piper: "de_DE").
         # Deshalb mehrere Schreibweisen probieren, zuletzt die Standardsprache der Engine.
-        for lang in _language_candidates(language):
-            try:
-                media_id = generate_media_source_id(
-                    self.hass, message, engine=engine, language=lang, cache=True
-                )
+        # Eine Stimme wird nur mitgegeben, wenn gesetzt; kennt die Engine keine Stimmen
+        # (z. B. Google), wird ohne Stimme angesagt statt abzubrechen.
+        option_sets = [{"voice": voice}, None] if voice else [None]
+        for options in option_sets:
+            for lang in _language_candidates(language):
+                try:
+                    media_id = generate_media_source_id(
+                        self.hass, message, engine=engine, language=lang, options=options, cache=True
+                    )
+                    break
+                except Exception as err:  # noqa: BLE001 - vol.Invalid oder HomeAssistantError
+                    last_err = err
+            if media_id is not None:
+                if options is None and voice:
+                    used_voice = None
+                    _LOGGER.warning("TTS-Engine %s unterstuetzt die Stimme '%s' nicht - Standardstimme", engine, voice)
                 break
-            except Exception as err:  # noqa: BLE001 - vol.Invalid oder HomeAssistantError
-                last_err = err
         if media_id is None:
             raise HomeAssistantError(f"TTS-Engine {engine} lehnt die Ansage ab: {last_err}")
         await self._announce(
@@ -194,7 +207,7 @@ class Announcer:
             targets,
             volume,
             separate_chime=self._chime(chime),
-            event_data={"kind": "tts", "message": message, "source": source},
+            event_data={"kind": "tts", "message": message, "source": source, "voice": used_voice},
         )
 
     async def play_clip(
@@ -420,3 +433,32 @@ class Announcer:
         await self.hass.services.async_call(
             "media_player", "play_media", service_data, blocking=True
         )
+
+
+async def async_list_voices(hass, engine: str | None, language: str | None) -> dict[str, Any]:
+    """Return the voices a TTS engine offers (for the voice option)."""
+    from homeassistant.components.tts.helper import get_engine_instance
+
+    if not engine:
+        engines = hass.states.async_entity_ids("tts")
+        engine = engines[0] if engines else None
+    if not engine:
+        raise HomeAssistantError("Keine TTS-Engine gefunden")
+    entity = get_engine_instance(hass, engine)
+    if entity is None:
+        raise HomeAssistantError(f"TTS-Engine {engine} nicht gefunden")
+    langs = list(entity.supported_languages or [])
+    result: dict[str, Any] = {"engine": engine, "languages": langs, "voices": {}}
+    wanted = [language] if language else [l for l in langs if l.lower().startswith("de")] or langs[:1]
+    for lang in wanted:
+        for cand in _language_candidates(lang):
+            if cand is None:
+                continue
+            try:
+                voices = entity.async_get_supported_voices(cand)
+            except Exception:  # noqa: BLE001
+                voices = None
+            if voices:
+                result["voices"][cand] = [{"id": v.voice_id, "name": v.name} for v in voices]
+                break
+    return result

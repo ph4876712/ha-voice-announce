@@ -11,12 +11,12 @@ from homeassistant.components.frontend import add_extra_js_url, async_remove_pan
 from homeassistant.components.http import StaticPathConfig
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import ATTR_ENTITY_ID
-from homeassistant.core import HomeAssistant, ServiceCall
+from homeassistant.core import HomeAssistant, ServiceCall, ServiceResponse, SupportsResponse
 from homeassistant.exceptions import HomeAssistantError
 import homeassistant.helpers.config_validation as cv
 from homeassistant.helpers.typing import ConfigType
 
-from .announcer import Announcer
+from .announcer import Announcer, async_list_voices
 from .const import (
     ATTR_MEDIA_CONTENT_ID,
     ATTR_MESSAGE,
@@ -26,10 +26,12 @@ from .const import (
     CONF_PRESETS,
     CONF_SIDEBAR,
     CONF_TTS_ENGINE,
+    CONF_VOICE,
     CONF_VOLUME,
     DOMAIN,
     PANEL_COMPONENT,
     PANEL_URL_PATH,
+    SERVICE_LIST_VOICES,
     SERVICE_PLAY,
     SERVICE_REPLAY_LAST,
     SERVICE_SAY,
@@ -50,6 +52,7 @@ SAY_SCHEMA = vol.Schema(
         vol.Required(ATTR_MESSAGE): cv.string,
         vol.Optional(CONF_TTS_ENGINE): cv.entity_id,
         vol.Optional(CONF_LANGUAGE): cv.string,
+        vol.Optional(CONF_VOICE): cv.string,
         **_BASE,
     }
 )
@@ -88,6 +91,7 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
             d.get(CONF_CHIME),
             d.get(CONF_TTS_ENGINE),
             d.get(CONF_LANGUAGE),
+            voice=d.get(CONF_VOICE),
         )
 
     async def handle_play(call: ServiceCall) -> None:
@@ -103,6 +107,23 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
     hass.services.async_register(DOMAIN, SERVICE_SAY, handle_say, SAY_SCHEMA)
     hass.services.async_register(DOMAIN, SERVICE_PLAY, handle_play, PLAY_SCHEMA)
     hass.services.async_register(DOMAIN, SERVICE_REPLAY_LAST, handle_replay, REPLAY_SCHEMA)
+
+    async def handle_list_voices(call: ServiceCall) -> ServiceResponse:
+        announcer = hass.data.get(DOMAIN)
+        opts = dict(announcer.entry.options) if announcer else {}
+        return await async_list_voices(
+            hass,
+            call.data.get(CONF_TTS_ENGINE) or opts.get(CONF_TTS_ENGINE),
+            call.data.get(CONF_LANGUAGE) or opts.get(CONF_LANGUAGE),
+        )
+
+    hass.services.async_register(
+        DOMAIN,
+        SERVICE_LIST_VOICES,
+        handle_list_voices,
+        vol.Schema({vol.Optional(CONF_TTS_ENGINE): cv.entity_id, vol.Optional(CONF_LANGUAGE): cv.string}),
+        supports_response=SupportsResponse.ONLY,
+    )
     return True
 
 

@@ -90,6 +90,17 @@ data:
   chime: true         # optional
 ```
 
+Mit eigener Stimme (z. B. bei Piper):
+
+```yaml
+action: voice_announce.say
+data:
+  message: "Die Pizza ist im Ofen."
+  voice: de_DE-kerstin-low
+```
+
+Welche Stimmen eine Engine kennt, zeigt `voice_announce.list_voices`. Am besten in den Entwicklerwerkzeugen ausführen, die Antwort steht unten. Kennt eine Engine keine Stimmen (z. B. Google Translate), wird ohne Stimme angesagt.
+
 ```yaml
 action: voice_announce.play
 data:
@@ -146,6 +157,24 @@ Unter „Auf Apple Watch anzeigen“ wird der Kurzbefehl auch auf der Uhr angebo
 - Body: *Datei* = Aufnahme
 
 Den Kurzbefehl kannst du auf die Aktionstaste legen.
+
+## Piper (lokale Sprachausgabe)
+
+Für Home Assistant im Docker-Container läuft Piper als eigener Container:
+
+```yaml
+services:
+  piper:
+    image: rhasspy/wyoming-piper
+    command: --voice de_DE-thorsten-medium
+    volumes:
+      - ./data:/data
+    ports:
+      - "10200:10200"
+    restart: unless-stopped
+```
+
+Danach in HA die Integration **Wyoming Protocol** mit Host und Port 10200 hinzufügen und in Voice Announce Piper als TTS-Engine wählen, Sprache `de_DE`.
 
 ## Garmin (z. B. Venu 4)
 

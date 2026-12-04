@@ -11,7 +11,8 @@
           "tts_engine": "TTS-Engine (leer = erste gefundene)",
           "language": "TTS-Sprache, z. B. de (Google) oder de_DE (Piper)",
           "sidebar_panel": "Seitenleisten-Eintrag „Durchsage“ anzeigen",
-          "presets": "Schnelltasten für die Seitenleiste (je Feld ein Text)"
+          "presets": "Schnelltasten für die Seitenleiste (je Feld ein Text)",
+          "voice": "Stimme (optional, z. B. de_DE-kerstin-low – Liste: Aktion „Stimmen anzeigen“)"
         }
       }
     },
@@ -30,7 +31,8 @@
           "tts_engine": "TTS-Engine (leer = erste gefundene)",
           "language": "TTS-Sprache, z. B. de (Google) oder de_DE (Piper)",
           "sidebar_panel": "Seitenleisten-Eintrag „Durchsage“ anzeigen",
-          "presets": "Schnelltasten für die Seitenleiste (je Feld ein Text)"
+          "presets": "Schnelltasten für die Seitenleiste (je Feld ein Text)",
+          "voice": "Stimme (optional, z. B. de_DE-kerstin-low – Liste: Aktion „Stimmen anzeigen“)"
         }
       }
     }
@@ -63,6 +65,10 @@
         "chime": {
           "name": "Gong",
           "description": "Gong vor der Ansage abspielen."
+        },
+        "voice": {
+          "name": "Stimme",
+          "description": "Überschreibt die Standardstimme (nur Engines mit Stimmen, z. B. Piper)."
         }
       }
     },
@@ -99,6 +105,20 @@
         "volume": {
           "name": "Lautstärke",
           "description": "Lautstärke der Ansage in Prozent. Musik läuft leiser weiter und kommt danach zurück."
+        }
+      }
+    },
+    "list_voices": {
+      "name": "Stimmen anzeigen",
+      "description": "Zeigt die Stimmen einer TTS-Engine (Antwort unten in den Entwicklerwerkzeugen).",
+      "fields": {
+        "tts_engine": {
+          "name": "TTS-Engine",
+          "description": "Leer = Standard-Engine."
+        },
+        "language": {
+          "name": "Sprache",
+          "description": "z. B. de_DE"
         }
       }
     }

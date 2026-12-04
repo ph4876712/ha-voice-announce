@@ -1,13 +1,14 @@
 """Constants for Voice Announce."""
 
 DOMAIN = "voice_announce"
-VERSION = "0.2.0"
+VERSION = "0.3.0"
 
 CONF_DEFAULT_TARGETS = "default_targets"
 CONF_VOLUME = "volume"
 CONF_CHIME = "chime"
 CONF_TTS_ENGINE = "tts_engine"
 CONF_LANGUAGE = "language"
+CONF_VOICE = "voice"
 CONF_SIDEBAR = "sidebar_panel"
 CONF_PRESETS = "presets"
 DEFAULT_PRESETS = ["Essen ist fertig!", "Komme gleich", "Bitte mal kommen"]
@@ -27,6 +28,7 @@ EVENT_FAILED = "voice_announce_failed"
 SERVICE_SAY = "say"
 SERVICE_PLAY = "play"
 SERVICE_REPLAY_LAST = "replay_last"
+SERVICE_LIST_VOICES = "list_voices"
 
 # Lebensdauer einer hochgeladenen Aufnahme (Sonos holt sie sofort ab)
 CLIP_TTL_SECONDS = 15 * 60

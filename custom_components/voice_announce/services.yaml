@@ -28,6 +28,10 @@ say:
       example: "de"
       selector:
         text:
+    voice:
+      example: "de_DE-kerstin-low"
+      selector:
+        text:
 
 play:
   fields:
@@ -64,3 +68,14 @@ replay_last:
           min: 0
           max: 100
           unit_of_measurement: "%"
+
+list_voices:
+  fields:
+    tts_engine:
+      selector:
+        entity:
+          domain: tts
+    language:
+      example: "de_DE"
+      selector:
+        text:

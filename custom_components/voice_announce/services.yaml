@@ -29,9 +29,23 @@ say:
       selector:
         text:
     voice:
-      example: "de_DE-kerstin-low"
+      example: "de_DE-kerstin-medium"
       selector:
-        text:
+        select:
+          custom_value: true
+          mode: dropdown
+          options:
+            - de_DE-thorsten-medium
+            - de_DE-thorsten-high
+            - de_DE-thorsten-low
+            - de_DE-kerstin-medium
+            - de_DE-kerstin-low
+            - de_DE-eva_k-x_low
+            - de_DE-ramona-low
+            - de_DE-karlsson-low
+            - de_DE-pavoque-low
+            - de_DE-mls-medium
+            - de_DE-thorsten_emotional-medium
 
 play:
   fields:

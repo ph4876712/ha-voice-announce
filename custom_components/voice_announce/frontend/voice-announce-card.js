@@ -12,7 +12,7 @@
  */
 
 const TARGET_RATE = 24000;
-const CARD_VERSION = "0.3.2";
+const CARD_VERSION = "0.3.3";
 
 class VoiceAnnounceCard extends HTMLElement {
   setConfig(config) {
@@ -560,6 +560,24 @@ class VoiceAnnounceCardEditor extends HTMLElement {
   set hass(hass) {
     this._hass = hass;
     if (this._form) this._form.hass = hass;
+    if (!this._voicesRequested) {
+      this._voicesRequested = true;
+      this._loadVoices();
+    }
+  }
+
+  async _loadVoices() {
+    try {
+      const res = await this._hass.callWS({
+        type: "execute_script",
+        sequence: [{ action: "voice_announce.list_voices", response_variable: "r" }, { stop: "ok", response_variable: "r" }],
+      });
+      const voices = Object.values(res?.response?.voices || {}).flat();
+      if (voices.length) {
+        this._voices = voices;
+        this._render();
+      }
+    } catch (e) { /* Engine ohne Stimmen -> Textfeld bleibt */ }
   }
 
   _schema() {
@@ -578,7 +596,11 @@ class VoiceAnnounceCardEditor extends HTMLElement {
       { name: "volume", selector: { number: { min: 5, max: 100, step: 5, unit_of_measurement: "%", mode: "slider" } } },
       { name: "show_text", selector: { boolean: {} } },
       { name: "presets", selector: { text: { multiple: true } } },
-      { name: "voice", selector: { text: {} } },
+      this._voices && this._voices.length
+        ? { name: "voice", selector: { select: { mode: "dropdown", custom_value: true,
+            options: [{ value: "", label: "Standard der Integration" },
+                      ...this._voices.map((v) => ({ value: v.id, label: v.name }))] } } }
+        : { name: "voice", selector: { text: {} } },
       { name: "max_seconds", selector: { number: { min: 10, max: 300, step: 10, unit_of_measurement: "s", mode: "box" } } },
       { name: "debug", selector: { boolean: {} } },
     ];

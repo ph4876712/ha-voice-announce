@@ -254,3 +254,19 @@ async def test_unknown_speaker_is_reported(hass):
         await hass.services.async_call(
             DOMAIN, "play", {"media_content_id": "media-source://x", "entity_id": "media_player.gibtsnicht"}, blocking=True
         )
+
+
+async def test_options_flow_voice_dropdown(hass):
+    from homeassistant.helpers import selector as sel
+    entry = await _setup(hass, tts_engine="tts.piper", language="de_DE")
+    fake = {"engine": "tts.piper", "languages": ["de_DE"], "voices": {"de_DE": [
+        {"id": "de_DE-kerstin-medium", "name": "kerstin (medium)"}, {"id": "de_DE-thorsten-high", "name": "thorsten (high)"}]}}
+    with patch("custom_components.voice_announce.announcer.async_list_voices", return_value=fake):
+        r = await hass.config_entries.options.async_init(entry.entry_id)
+    field = [k for k in r["data_schema"].schema if str(k) == "voice"][0]
+    assert isinstance(r["data_schema"].schema[field], sel.SelectSelector)
+    # ohne Stimmen (z. B. Google) bleibt es ein Textfeld
+    with patch("custom_components.voice_announce.announcer.async_list_voices", side_effect=Exception("keine")):
+        r = await hass.config_entries.options.async_init(entry.entry_id)
+    field = [k for k in r["data_schema"].schema if str(k) == "voice"][0]
+    assert isinstance(r["data_schema"].schema[field], sel.TextSelector)

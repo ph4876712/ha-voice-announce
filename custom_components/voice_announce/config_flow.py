@@ -26,7 +26,21 @@ from .const import (
 )
 
 
-def _schema(current: dict[str, Any]) -> vol.Schema:
+def _voice_selector(voices: list[dict[str, str]] | None):
+    """Dropdown with the engine's voices (own input still possible), else free text."""
+    if not voices:
+        return selector.TextSelector()
+    return selector.SelectSelector(
+        selector.SelectSelectorConfig(
+            options=[selector.SelectOptionDict(value=v["id"], label=v["name"]) for v in voices],
+            custom_value=True,
+            mode=selector.SelectSelectorMode.DROPDOWN,
+            sort=False,
+        )
+    )
+
+
+def _schema(current: dict[str, Any], voices: list[dict[str, str]] | None = None) -> vol.Schema:
     """Build the form schema, pre-filled with current values."""
     return vol.Schema(
         {
@@ -64,7 +78,7 @@ def _schema(current: dict[str, Any]) -> vol.Schema:
             vol.Optional(
                 CONF_VOICE,
                 description={"suggested_value": current.get(CONF_VOICE)},
-            ): selector.TextSelector(),
+            ): _voice_selector(voices),
         }
     )
 
@@ -93,6 +107,20 @@ class VoiceAnnounceOptionsFlow(OptionsFlow):
     async def async_step_init(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
         if user_input is not None:
             return self.async_create_entry(title="", data=user_input)
-        return self.async_show_form(
-            step_id="init", data_schema=_schema(dict(self.config_entry.options))
-        )
+        current = dict(self.config_entry.options)
+        voices = await _voices_for(self.hass, current)
+        return self.async_show_form(step_id="init", data_schema=_schema(current, voices))
+
+
+async def _voices_for(hass, current: dict[str, Any]) -> list[dict[str, str]] | None:
+    """Voices of the configured engine in the configured language (None if unknown)."""
+    from .announcer import async_list_voices
+
+    try:
+        info = await async_list_voices(hass, current.get(CONF_TTS_ENGINE), current.get(CONF_LANGUAGE))
+    except Exception:  # noqa: BLE001 - Engine fehlt oder kennt keine Stimmen
+        return None
+    voices: list[dict[str, str]] = []
+    for lst in info.get("voices", {}).values():
+        voices.extend(lst)
+    return voices or None

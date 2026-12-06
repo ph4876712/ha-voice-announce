@@ -91,7 +91,7 @@ async def test_upload_merges_chime_and_serves_clip(hass, hass_client):
     body = await r.read()
     assert body[:3] == b"ID3" or body[0] == 0xFF  # nach MP3 umgewandelt
     assert url.endswith(".mp3")
-    assert len(body) > 30000  # ~2.9 s bei 128 kbit/s
+    assert len(body) > 25000  # ~2,2 s bei 128 kbit/s
     r = await anon.get("/api/voice_announce/clip/doesnotexist.wav")
     assert r.status == 404
 
@@ -167,7 +167,7 @@ async def test_fragmented_ios_mp4(hass, hass_client):
     p = tempfile.mktemp(suffix=".mp3"); open(p, "wb").write(body)
     dur = float(subprocess.run(["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", p],
                                capture_output=True, text=True).stdout.strip()); os.remove(p)
-    assert 4.0 < dur < 5.2, dur
+    assert 3.4 < dur < 4.6, dur  # Gong ~1,15 s + Stimme ~2,6 s
 
 
 async def _upload_generated(hass, hass_client, lavfi: str):
@@ -270,3 +270,58 @@ async def test_options_flow_voice_dropdown(hass):
         r = await hass.config_entries.options.async_init(entry.entry_id)
     field = [k for k in r["data_schema"].schema if str(k) == "voice"][0]
     assert isinstance(r["data_schema"].schema[field], sel.TextSelector)
+
+
+def test_all_chimes_render():
+    for name in audio.CHIMES:
+        pcm = audio.chime_pcm(24000, 1, name)
+        dur = audio.chime_duration(24000, name)
+        assert 0.5 < dur < 3.0, name
+        assert len(pcm) == round(dur * 24000) * 2
+        assert max(abs(int.from_bytes(pcm[i:i + 2], "little", signed=True)) for i in range(0, len(pcm), 2)) > 20000
+    # unbekannter Name faellt auf Standard zurueck
+    assert audio.chime_pcm(24000, 1, "gibtsnicht") == audio.chime_pcm(24000, 1, "sanft")
+
+
+async def _chime_of(hass, calls, idx=0):
+    """Clip-Bytes des Gongs aus einem play_media-Aufruf holen."""
+    announcer = hass.data[DOMAIN]
+    token = calls[idx].data["media_content_id"].rsplit("/", 1)[1].split(".")[0]
+    return announcer.clips.get(token).data
+
+
+async def test_chime_sound_per_call_and_per_kind(hass):
+    await _setup(hass, tts_engine="tts.piper", chime_sound_text="glocke", chime_sound_voice="sanft")
+    announcer = hass.data[DOMAIN]
+    calls = async_mock_service(hass, "media_player", "play_media")
+    with patch("custom_components.voice_announce.announcer.asyncio.sleep") as sleep, \
+         patch("homeassistant.components.tts.media_source.generate_media_source_id", return_value="media-source://tts/x"):
+        await hass.services.async_call(DOMAIN, "say", {"message": "a"}, blocking=True)
+        await hass.services.async_call(DOMAIN, "say", {"message": "b", "chime_sound": "aufmerksam"}, blocking=True)
+        await hass.services.async_call(DOMAIN, "say", {"message": "c", "chime_sound": "none"}, blocking=True)
+    assert len(calls) == 5  # 2 + 2 + 1
+    glocke = calls[0].data["media_content_id"]
+    warn = calls[2].data["media_content_id"]
+    assert glocke != warn
+    assert glocke.endswith(announcer.clip_url(announcer._chime_tokens["glocke"]).rsplit("/", 1)[1])
+    assert "aufmerksam" in announcer._chime_tokens
+    # Pausen entsprechen der Gong-Laenge
+    assert sleep.call_args_list[0].args[0] > sleep.call_args_list[1].args[0]
+    assert calls[4].data["media_content_id"] == "media-source://tts/x"
+    assert announcer._chime(None, None, "voice") == "sanft"
+    assert announcer._chime(None, None, "text") == "glocke"
+    assert announcer._chime(False, "glocke") is None
+
+
+async def test_play_chime_service(hass):
+    await _setup(hass)
+    calls = async_mock_service(hass, "media_player", "play_media")
+    await hass.services.async_call(DOMAIN, "play_chime", {"chime_sound": "ding_dong", "entity_id": "media_player.kuche"}, blocking=True)
+    assert len(calls) == 1 and calls[0].data["announce"] is True
+
+
+async def test_options_flow_has_chime_select(hass):
+    entry = await _setup(hass)
+    r = await hass.config_entries.options.async_init(entry.entry_id)
+    keys = [str(k) for k in r["data_schema"].schema]
+    assert "chime_sound_voice" in keys and "chime_sound_text" in keys

@@ -11,7 +11,7 @@ Push-to-talk und Text-Ansagen auf Sonos (und andere Mediaplayer), nutzbar im Das
 - **Text ansagen:** per Karte oder mit der Aktion `voice_announce.say` (TTS, z. B. Piper).
 - **Audio ansagen:** mit `voice_announce.play` (MP3, Media-Source oder URL).
 - **Wiederholen:** `voice_announce.replay_last` spielt die letzte Sprachnachricht noch einmal ab.
-- **Gong** vor jeder Ansage. Er ist eingebaut und wird bei Sprachnachrichten direkt vor die Aufnahme geschnitten.
+- **Gong** vor jeder Ansage, neun Klänge zur Auswahl. Für Sprachnachrichten und Text-Ansagen getrennt einstellbar, in Automationen auch pro Ansage.
 - **Feste Ansage-Lautstärke.** Musik läuft leiser weiter und ist danach wieder so laut wie vorher (Sonos-Announce-Modus).
 - **Ereignisse** `voice_announce_sent` und `voice_announce_failed` für Automationen.
 - Keine Cloud und kein ffmpeg. Aufnahmen liegen nur kurz im Arbeitsspeicher von HA.
@@ -68,6 +68,9 @@ preselect: none      # none (Standard) | all | media_player.x | [Liste]
 remember_selection: false  # letzte Raumauswahl pro Gerät merken
 volume: 40           # Startwert des Reglers (bzw. feste Lautstärke ohne Regler)
 chime: true          # optional
+chime_voice: sanft   # optional: Gong für Push-to-Talk
+chime_text: glocke   # optional: Gong für das Textfeld
+chime_presets: ding_dong  # optional: Gong für die Schnelltasten
 max_seconds: 120
 presets:             # Schnelltasten
   - Essen ist fertig!
@@ -88,6 +91,7 @@ data:
   entity_id: [media_player.kuche, media_player.buro]
   volume: 35          # optional
   chime: true         # optional
+  chime_sound: aufmerksam  # optional, sonst Standard aus den Einstellungen
 ```
 
 Mit eigener Stimme (z. B. bei Piper):
@@ -128,6 +132,40 @@ actions:
 
 Im Ereignis stehen `kind` (`voice`, `tts`, `media` oder `replay`), `entity_id`, `volume`, `source` und bei TTS zusätzlich `message`.
 
+## Gong-Klänge
+
+| Name | Klang |
+|---|---|
+| `sanft` | zwei weiche Töne (Standard) |
+| `sanft_weich` | wie Sanft, sanft eingeblendet |
+| `ding_dong` | klassische Türglocke |
+| `drei_ton` | aufsteigender Dreiklang |
+| `glocke` | einzelner, lang ausklingender Glockenschlag |
+| `hauch` | leiser, warmer Akkord |
+| `schimmer` | heller, schwebender Klang |
+| `aufwind` | kurzer, aufsteigender Ton |
+| `aufmerksam` | zwei kurze, helle Töne für Warnungen |
+| `none` | kein Gong |
+
+Zum Probehören: Aktion **`voice_announce.play_chime`** mit `chime_sound` und Lautsprecher.
+
+In den Einstellungen der Integration legst du je einen Standard für **Sprachnachrichten** und für **Text-Ansagen** fest. Eine Ansage in einer Automation kann ihn mit `chime_sound` überschreiben:
+
+```yaml
+action: voice_announce.say
+data:
+  message: "Die Waschmaschine ist fertig"
+  chime_sound: aufmerksam
+```
+
+Schnelltasten können in YAML einen eigenen Gong bekommen:
+
+```yaml
+presets:
+  - Essen ist fertig!
+  - { text: "Bitte mal kommen", chime_sound: aufmerksam }
+```
+
 ## Upload-API (für Kurzbefehle und Hardware)
 
 `POST /api/voice_announce/upload`, mit Long-Lived Token als `Authorization: Bearer …`. Die Audiodatei steht im Body, als WAV, MP3 oder M4A, roh oder als Formular-Datei.
@@ -137,6 +175,7 @@ Optionale Query-Parameter:
 - `entity_id`: kommagetrennt
 - `volume`: 0–100
 - `chime`: 1 oder 0
+- `chime_sound`: Name des Gongs, z. B. `sanft` oder `glocke`
 - `source`: freier Text für das Ereignis
 
 ## iPhone und Apple Watch

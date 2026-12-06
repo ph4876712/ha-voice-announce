@@ -60,46 +60,102 @@ def build_wav(pcm: bytes, sample_rate: int, channels: int = 1, bits: int = 16) -
     return header + pcm
 
 
-@lru_cache(maxsize=8)
-def chime_pcm(sample_rate: int = 24000, channels: int = 1) -> bytes:
-    """Two-tone ding-dong (E5 -> C5) with soft harmonics, 16-bit PCM."""
-    notes = ((659.25, 0.0), (523.25, 0.45))  # (frequency, start in s)
-    length = 1.6
-    gap_after = 0.25
-    total = int((length + gap_after) * sample_rate)
-    samples = [0.0] * total
-    for freq, start in notes:
-        offset = int(start * sample_rate)
-        note_len = int((length - start) * sample_rate)
-        for i in range(note_len):
-            t = i / sample_rate
-            attack = min(1.0, t / 0.008)
-            env = attack * math.exp(-3.2 * t)
-            val = (
-                math.sin(2 * math.pi * freq * t)
-                + 0.35 * math.sin(2 * math.pi * freq * 2 * t)
-                + 0.12 * math.sin(2 * math.pi * freq * 3 * t)
-            )
-            idx = offset + i
-            if idx < total:
-                samples[idx] += 0.32 * env * val
+# ---------- Gongs ----------
+# Alle Klaenge sind selbst synthetisiert (keine fremden Aufnahmen).
+# Note: f=Frequenz, s=Start, d=Dauer, a=Lautstaerke, h=Obertoene,
+#       decay=Anschlag mit Abklingen ODER att/rel=Einblenden und Ausklingen, det=Chor
+CHIMES: dict[str, dict] = {
+    "sanft": {"label": "Sanft", "length": 1.0, "notes": [
+        dict(f=783.99, s=0.0, d=0.6, decay=7.0, h=(1, .15)),
+        dict(f=1174.66, s=0.16, d=0.8, decay=6.0, h=(1, .15))]},
+    "sanft_weich": {"label": "Sanft (weich einblendend)", "length": 0.9, "notes": [
+        dict(f=783.99, s=0.0, d=0.9, att=0.12, rel=0.22, h=(1, .15)),
+        dict(f=1174.66, s=0.18, d=0.9, att=0.12, rel=0.25, h=(1, .15))]},
+    "ding_dong": {"label": "Ding-Dong", "length": 1.6, "notes": [
+        dict(f=659.25, s=0.0, d=1.6, decay=3.2, h=(1, .35, .12)),
+        dict(f=523.25, s=0.45, d=1.15, decay=3.2, h=(1, .35, .12))]},
+    "drei_ton": {"label": "Drei-Ton", "length": 2.0, "notes": [
+        dict(f=523.25, s=0.0, d=1.2, decay=3.5, h=(1, .35, .12)),
+        dict(f=659.25, s=0.28, d=1.2, decay=3.5, h=(1, .35, .12)),
+        dict(f=783.99, s=0.56, d=1.4, decay=3.0, h=(1, .35, .12))]},
+    "glocke": {"label": "Glocke", "length": 2.4, "notes": [
+        dict(f=392.0, s=0.0, d=2.4, decay=1.8, h=(1, .6, .3, .2, .1))]},
+    "hauch": {"label": "Hauch", "length": 1.0, "notes": [
+        dict(f=392.0, s=0, d=1.2, att=.35, rel=.25, det=.003),
+        dict(f=587.33, s=0, d=1.2, att=.35, rel=.25, det=.003, a=.22),
+        dict(f=783.99, s=0, d=1.2, att=.35, rel=.25, det=.003, a=.15)]},
+    "schimmer": {"label": "Schimmer", "length": 1.0, "notes": [
+        dict(f=1046.5, s=0, d=1.2, att=.3, rel=.35, det=.004, h=(1, .1)),
+        dict(f=1567.98, s=.05, d=1.2, att=.3, rel=.3, det=.004, a=.18, h=(1,))]},
+    "aufwind": {"label": "Aufwind", "length": 0.8, "glide": (600, 900, 0.45, 0.4, 0.15)},
+    "aufmerksam": {"label": "Aufmerksam (Warnung)", "length": 0.6, "notes": [
+        dict(f=1318.5, s=0, d=.14, decay=6, h=(1, .2), atk=.003),
+        dict(f=1318.5, s=.22, d=.18, decay=6, h=(1, .2), atk=.003)]},
+}
+DEFAULT_CHIME_SOUND = "sanft"
+CHIME_GAP = 0.15  # Stille zwischen Gong und Ansage
+
+
+def _synth(name: str, rate: int) -> list[float]:
+    spec = CHIMES.get(name) or CHIMES[DEFAULT_CHIME_SOUND]
+    total = int(spec["length"] * rate)
+    buf = [0.0] * total
+    if "glide" in spec:
+        f0, f1, glide_t, att, rel = spec["glide"]
+        ph = 0.0
+        for i in range(total):
+            t = i / rate
+            f = f0 + (f1 - f0) * min(1.0, t / glide_t)
+            ph += 2 * math.pi * f / rate
+            env = (0.5 - 0.5 * math.cos(math.pi * min(1.0, t / att))) * (math.exp(-(t - att) / rel) if t > att else 1)
+            buf[i] = env * (math.sin(ph) + 0.2 * math.sin(2 * ph))
+    else:
+        for n in spec["notes"]:
+            o = int(n["s"] * rate)
+            harm, amp, det = n.get("h", (1, .2)), n.get("a", .3), n.get("det", 0.0)
+            for i in range(int(n["d"] * rate)):
+                if o + i >= total:
+                    break
+                t = i / rate
+                if "decay" in n:
+                    env = min(1.0, t / n.get("atk", 0.008)) * math.exp(-n["decay"] * t)
+                else:
+                    att, rel = n["att"], n["rel"]
+                    env = (0.5 - 0.5 * math.cos(math.pi * t / att)) if t < att else math.exp(-(t - att) / rel)
+                v = 0.0
+                for k, h in enumerate(harm):
+                    f = n["f"] * (k + 1)
+                    if det:
+                        v += h * (math.sin(2 * math.pi * f * t) + math.sin(2 * math.pi * f * (1 + det) * t)) / 2
+                    else:
+                        v += h * math.sin(2 * math.pi * f * t)
+                buf[o + i] += amp * env * v
+    peak = max(abs(x) for x in buf) or 1.0
+    fade = int(0.03 * rate)  # gegen Knacken am Ende
+    for i in range(fade):
+        buf[total - fade + i] *= 1 - i / fade
+    return [x / peak * 0.85 for x in buf] + [0.0] * int(CHIME_GAP * rate)
+
+
+@lru_cache(maxsize=32)
+def chime_pcm(sample_rate: int = 24000, channels: int = 1, name: str = DEFAULT_CHIME_SOUND) -> bytes:
+    """Gong als 16-bit PCM."""
     out = bytearray()
-    for s in samples:
-        v = int(max(-1.0, min(1.0, s)) * 32767)
-        out += struct.pack("<h", v) * channels
+    for x in _synth(name, sample_rate):
+        out += struct.pack("<h", int(max(-1.0, min(1.0, x)) * 32767)) * channels
     return bytes(out)
 
 
-def chime_wav(sample_rate: int = 24000) -> bytes:
+def chime_wav(sample_rate: int = 24000, name: str = DEFAULT_CHIME_SOUND) -> bytes:
     """Stand-alone chime as WAV."""
-    return build_wav(chime_pcm(sample_rate), sample_rate)
+    return build_wav(chime_pcm(sample_rate, 1, name), sample_rate)
 
 
-def chime_duration(sample_rate: int = 24000) -> float:
-    return len(chime_pcm(sample_rate)) / 2 / sample_rate
+def chime_duration(sample_rate: int = 24000, name: str = DEFAULT_CHIME_SOUND) -> float:
+    return len(chime_pcm(sample_rate, 1, name)) / 2 / sample_rate
 
 
-def prepend_chime(raw: bytes) -> bytes | None:
+def prepend_chime(raw: bytes, name: str = DEFAULT_CHIME_SOUND) -> bytes | None:
     """Put the chime in front of a 16-bit PCM WAV, so Sonos plays one single clip.
 
     Returns None when the file is not a 16-bit PCM WAV (then the caller
@@ -110,7 +166,7 @@ def prepend_chime(raw: bytes) -> bytes | None:
         return None
     if info.channels not in (1, 2) or not 8000 <= info.sample_rate <= 48000:
         return None
-    pcm = chime_pcm(info.sample_rate, info.channels) + info.data
+    pcm = chime_pcm(info.sample_rate, info.channels, name) + info.data
     return build_wav(pcm, info.sample_rate, info.channels)
 
 

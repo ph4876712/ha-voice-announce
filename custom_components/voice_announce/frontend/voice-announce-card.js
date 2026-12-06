@@ -8,11 +8,29 @@
  * show_text: true             (optional, Textfeld für TTS)
  * volume: 40                  (optional, sonst Integrations-Standard)
  * chime: true                 (optional, sonst Integrations-Standard)
+ * chime_voice: sanft          (optional, Gong für Push-to-Talk)
+ * chime_text: glocke          (optional, Gong für das Textfeld)
+ * chime_presets: ding_dong    (optional, Gong für die Schnelltasten)
+ * presets:                    (Text oder {text, chime_sound})
+ *   - Essen ist fertig!
+ *   - { text: "Bitte kommen", chime_sound: aufmerksam }
  * max_seconds: 120            (optional)
  */
 
 const TARGET_RATE = 24000;
-const CARD_VERSION = "0.3.3";
+const CARD_VERSION = "0.4.0";
+const CHIME_OPTIONS = [
+  { value: "sanft", label: "Sanft" },
+  { value: "sanft_weich", label: "Sanft (weich einblendend)" },
+  { value: "ding_dong", label: "Ding-Dong" },
+  { value: "drei_ton", label: "Drei-Ton" },
+  { value: "glocke", label: "Glocke" },
+  { value: "hauch", label: "Hauch" },
+  { value: "schimmer", label: "Schimmer" },
+  { value: "aufwind", label: "Aufwind" },
+  { value: "aufmerksam", label: "Aufmerksam (Warnung)" },
+  { value: "none", label: "Kein Gong" },
+];
 
 class VoiceAnnounceCard extends HTMLElement {
   setConfig(config) {
@@ -157,11 +175,14 @@ class VoiceAnnounceCard extends HTMLElement {
       root.querySelector(".play-ha").addEventListener("click", () => this._playUrl(this._lastHaUrl));
     }
     const presetBox = root.querySelector(".presets");
-    (this._config.presets || []).filter((t) => t && String(t).trim()).forEach((t) => {
+    (this._config.presets || []).forEach((p) => {
+      const text = String((p && typeof p === "object" ? p.text : p) || "").trim();
+      if (!text) return;
+      const sound = (p && typeof p === "object" && p.chime_sound) || this._config.chime_presets;
       const b = document.createElement("button");
       b.className = "preset";
-      b.textContent = String(t).trim();
-      b.addEventListener("click", () => this._sayText(String(t).trim()));
+      b.textContent = text;
+      b.addEventListener("click", () => this._sayText(text, sound));
       presetBox.appendChild(b);
     });
     const ptt = root.querySelector(".ptt");
@@ -265,10 +286,10 @@ class VoiceAnnounceCard extends HTMLElement {
   async _say(input) {
     const message = input.value.trim();
     if (!message) return;
-    if (await this._sayText(message)) input.value = "";
+    if (await this._sayText(message, this._config.chime_text)) input.value = "";
   }
 
-  async _sayText(message) {
+  async _sayText(message, chimeSound) {
     const targets = this._targets();
     if (!targets.length) return this._status("Bitte zuerst einen Raum wählen");
     const data = { message, entity_id: targets };
@@ -276,6 +297,7 @@ class VoiceAnnounceCard extends HTMLElement {
     if (vol != null) data.volume = vol;
     if (this._config.chime != null) data.chime = this._config.chime;
     if (this._config.voice) data.voice = this._config.voice;
+    if (chimeSound) data.chime_sound = chimeSound;
     this._status("Sende …");
     try {
       await this._hass.callService("voice_announce", "say", data);
@@ -460,6 +482,7 @@ class VoiceAnnounceCard extends HTMLElement {
     const vol = this._currentVolume();
     if (vol != null) params.set("volume", vol);
     if (this._config.chime != null) params.set("chime", this._config.chime ? "1" : "0");
+    if (this._config.chime_voice) params.set("chime_sound", this._config.chime_voice);
     const path = `/api/voice_announce/upload?${params}`;
     const init = { method: "POST", headers: { "Content-Type": (wav.type || "audio/wav").split(";")[0] }, body: wav };
     this._status("Sende …");
@@ -547,6 +570,9 @@ const EDITOR_LABELS = {
   show_text: "Textfeld für Text-Ansagen anzeigen",
   presets: "Schnelltasten (je Zeile ein Text)",
   voice: "Stimme für Text-Ansagen (leer = Standard der Integration)",
+  chime_voice: "Gong für Push-to-Talk",
+  chime_text: "Gong für das Textfeld",
+  chime_presets: "Gong für die Schnelltasten",
   max_seconds: "Maximale Aufnahmedauer",
   debug: "Diagnose anzeigen (Pegel, Aufnahme anhören)",
 };
@@ -601,6 +627,9 @@ class VoiceAnnounceCardEditor extends HTMLElement {
             options: [{ value: "", label: "Standard der Integration" },
                       ...this._voices.map((v) => ({ value: v.id, label: v.name }))] } } }
         : { name: "voice", selector: { text: {} } },
+      ...["chime_voice", "chime_text", "chime_presets"].map((name) => ({
+        name, selector: { select: { mode: "dropdown",
+          options: [{ value: "", label: "Standard der Integration" }, ...CHIME_OPTIONS] } } })),
       { name: "max_seconds", selector: { number: { min: 10, max: 300, step: 10, unit_of_measurement: "s", mode: "box" } } },
       { name: "debug", selector: { boolean: {} } },
     ];
@@ -617,8 +646,11 @@ class VoiceAnnounceCardEditor extends HTMLElement {
       show_volume: c.show_volume ?? true,
       volume: c.volume ?? 35,
       show_text: c.show_text ?? true,
-      presets: c.presets || [],
+      presets: (c.presets || []).map((p) => (p && typeof p === "object" ? p.text : p)),
       voice: c.voice ?? "",
+      chime_voice: c.chime_voice ?? "",
+      chime_text: c.chime_text ?? "",
+      chime_presets: c.chime_presets ?? "",
       max_seconds: c.max_seconds ?? 120,
       debug: c.debug ?? false,
     };
@@ -646,7 +678,12 @@ class VoiceAnnounceCardEditor extends HTMLElement {
     if (!cfg.entities.length) delete cfg.entities;
     if (!cfg.title) delete cfg.title;
     if (!cfg.voice) delete cfg.voice;
-    cfg.presets = (cfg.presets || []).filter((t) => t && String(t).trim());
+    ["chime_voice", "chime_text", "chime_presets"].forEach((k) => { if (!cfg[k]) delete cfg[k]; });
+    // Gong je Schnelltaste aus YAML behalten
+    const presetChime = {};
+    (old.presets || []).forEach((p) => { if (p && typeof p === "object" && p.chime_sound) presetChime[p.text] = p.chime_sound; });
+    cfg.presets = (cfg.presets || []).filter((t) => t && String(t).trim())
+      .map((t) => (presetChime[t] ? { text: t, chime_sound: presetChime[t] } : t));
     if (!cfg.presets.length) delete cfg.presets;
     this._config = cfg;
     this.dispatchEvent(new CustomEvent("config-changed", { detail: { config: cfg }, bubbles: true, composed: true }));

@@ -12,7 +12,9 @@
           "language": "TTS-Sprache, z. B. de (Google) oder de_DE (Piper)",
           "sidebar_panel": "Seitenleisten-Eintrag „Durchsage“ anzeigen",
           "presets": "Schnelltasten für die Seitenleiste (je Feld ein Text)",
-          "voice": "Stimme (optional, z. B. de_DE-kerstin-low – Liste: Aktion „Stimmen anzeigen“)"
+          "voice": "Stimme (optional, z. B. de_DE-kerstin-low – Liste: Aktion „Stimmen anzeigen“)",
+          "chime_sound_voice": "Gong für Sprachnachrichten (Push-to-Talk)",
+          "chime_sound_text": "Gong für Text-Ansagen und Medien"
         }
       }
     },
@@ -32,7 +34,9 @@
           "language": "TTS-Sprache, z. B. de (Google) oder de_DE (Piper)",
           "sidebar_panel": "Seitenleisten-Eintrag „Durchsage“ anzeigen",
           "presets": "Schnelltasten für die Seitenleiste (je Feld ein Text)",
-          "voice": "Stimme (optional, z. B. de_DE-kerstin-low – Liste: Aktion „Stimmen anzeigen“)"
+          "voice": "Stimme (optional, z. B. de_DE-kerstin-low – Liste: Aktion „Stimmen anzeigen“)",
+          "chime_sound_voice": "Gong für Sprachnachrichten (Push-to-Talk)",
+          "chime_sound_text": "Gong für Text-Ansagen und Medien"
         }
       }
     }
@@ -69,6 +73,10 @@
         "voice": {
           "name": "Stimme",
           "description": "Überschreibt die Standardstimme (nur Engines mit Stimmen, z. B. Piper)."
+        },
+        "chime_sound": {
+          "name": "Gong-Klang",
+          "description": "Welcher Gong vor dieser Ansage gespielt wird. Leer = Standard aus den Einstellungen."
         }
       }
     },
@@ -91,6 +99,10 @@
         "chime": {
           "name": "Gong",
           "description": "Gong vor der Ansage abspielen."
+        },
+        "chime_sound": {
+          "name": "Gong-Klang",
+          "description": "Welcher Gong vor dieser Ansage gespielt wird. Leer = Standard aus den Einstellungen."
         }
       }
     },
@@ -119,6 +131,24 @@
         "language": {
           "name": "Sprache",
           "description": "z. B. de_DE"
+        }
+      }
+    },
+    "play_chime": {
+      "name": "Gong anhören",
+      "description": "Spielt nur den Gong – zum Probehören.",
+      "fields": {
+        "chime_sound": {
+          "name": "Gong",
+          "description": "Klang, der gespielt wird."
+        },
+        "entity_id": {
+          "name": "Lautsprecher",
+          "description": "Ziel-Mediaplayer. Leer = Standard-Lautsprecher."
+        },
+        "volume": {
+          "name": "Lautstärke",
+          "description": "Lautstärke der Ansage in Prozent. Musik läuft leiser weiter und kommt danach zurück."
         }
       }
     }

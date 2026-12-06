@@ -27,6 +27,7 @@ class UploadView(HomeAssistantView):
       entity_id  comma-separated media players (default: configured speakers)
       volume     0-100
       chime      1/0
+      chime_sound Name des Gongs (z. B. sanft, glocke) oder none
       source     free text for the event (e.g. "card", "shortcut")
     """
 
@@ -70,7 +71,7 @@ class UploadView(HomeAssistantView):
                 pass
             info = await announcer.play_clip(
                 raw, content_type, targets, volume, chime, source=q.get("source", "upload"),
-                expected_duration=expected,
+                expected_duration=expected, chime_sound=q.get("chime_sound") or None,
             )
         except HomeAssistantError as err:
             return self.json_message(str(err), HTTPStatus.BAD_GATEWAY)

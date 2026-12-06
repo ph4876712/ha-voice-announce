@@ -19,6 +19,8 @@ from . import audio
 from .const import (
     CLIP_TTL_SECONDS,
     CONF_CHIME,
+    CONF_CHIME_TEXT,
+    CONF_CHIME_VOICE,
     CONF_DEFAULT_TARGETS,
     CONF_LANGUAGE,
     CONF_TTS_ENGINE,
@@ -118,9 +120,7 @@ class Announcer:
         self.hass = hass
         self.entry = entry
         self.clips = ClipStore()
-        self._chime_token = self.clips.add(
-            audio.chime_wav(CHIME_RATE), "audio/wav", "wav", ttl=10 * 365 * 24 * 3600
-        )
+        self._chime_tokens: dict[str, str] = {}
         self._lock = asyncio.Lock()
 
     # ---------- settings ----------
@@ -145,8 +145,44 @@ class Announcer:
             volume = self._opts.get(CONF_VOLUME, DEFAULT_VOLUME)
         return None if volume is None else int(volume)
 
-    def _chime(self, chime: bool | None) -> bool:
-        return self._opts.get(CONF_CHIME, DEFAULT_CHIME) if chime is None else chime
+    def _chime(self, chime: bool | None, sound: str | None = None, kind: str = "text") -> str | None:
+        """Name des Gongs oder None (kein Gong)."""
+        if sound == "none":
+            return None
+        if not (self._opts.get(CONF_CHIME, DEFAULT_CHIME) if chime is None else chime):
+            return None
+        if not sound:
+            key = CONF_CHIME_VOICE if kind == "voice" else CONF_CHIME_TEXT
+            sound = self._opts.get(key) or audio.DEFAULT_CHIME_SOUND
+        if sound == "none":
+            return None
+        if sound not in audio.CHIMES:
+            _LOGGER.warning("Unbekannter Gong '%s' - nehme '%s'", sound, audio.DEFAULT_CHIME_SOUND)
+            sound = audio.DEFAULT_CHIME_SOUND
+        return sound
+
+    async def _chime_token(self, name: str) -> str:
+        """Gong einmalig als MP3 (Fallback WAV) bereitstellen."""
+        token = self._chime_tokens.get(name)
+        if token and self.clips.get(token):
+            return token
+        wav = await self.hass.async_add_executor_job(audio.chime_wav, CHIME_RATE, name)
+        mp3, _ = await self._convert(wav)
+        if mp3 is not None:
+            token = self.clips.add(mp3, "audio/mpeg", "mp3", ttl=10 * 365 * 24 * 3600)
+        else:
+            token = self.clips.add(wav, "audio/wav", "wav", ttl=10 * 365 * 24 * 3600)
+        self._chime_tokens[name] = token
+        return token
+
+    async def preview_chime(self, name: str, targets: list[str] | None = None, volume: int | None = None) -> None:
+        """Nur den Gong abspielen (zum Probehoeren)."""
+        sound = self._chime(True, name)
+        if sound is None:
+            raise HomeAssistantError("Kein Gong gewaehlt")
+        token = await self._chime_token(sound)
+        await self._announce(self.clip_url(token), targets, volume, None,
+                             {"kind": "chime", "source": "preview", "chime_sound": sound})
 
     def base_url(self) -> str:
         """URL under which the speakers can reach Home Assistant in the LAN."""
@@ -171,6 +207,7 @@ class Announcer:
         language: str | None = None,
         source: str = "service",
         voice: str | None = None,
+        chime_sound: str | None = None,
     ) -> None:
         from homeassistant.components.tts.media_source import generate_media_source_id
 
@@ -213,7 +250,7 @@ class Announcer:
             media_id,
             targets,
             volume,
-            separate_chime=self._chime(chime),
+            separate_chime=self._chime(chime, chime_sound, "text"),
             event_data={"kind": "tts", "message": message, "source": source, "voice": used_voice},
         )
 
@@ -226,12 +263,13 @@ class Announcer:
         chime: bool | None = None,
         source: str = "upload",
         expected_duration: float | None = None,
+        chime_sound: str | None = None,
     ) -> dict[str, Any]:
         """Play an uploaded recording. Returns info about the stored clip."""
         ext, mime = audio.sniff_extension(raw, content_type)
         in_bytes, in_ext = len(raw), ext
-        use_chime = self._chime(chime)
-        separate_chime = False
+        use_chime = self._chime(chime, chime_sound, "voice")
+        separate_chime: str | None = None
         # Bevorzugt: Gong + Stimme mit ffmpeg zu EINER MP3 zusammenfuegen (ein Clip fuer Sonos)
         mp3, stats = await self._convert(raw, with_chime=use_chime, normalize=True)
         if mp3 is not None:
@@ -239,11 +277,11 @@ class Announcer:
         else:
             _LOGGER.warning("Aufnahme (%s, %s Bytes) wird ohne Umwandlung abgespielt", ext, len(raw))
             if use_chime:
-                merged = audio.prepend_chime(raw)
+                merged = audio.prepend_chime(raw, use_chime)
                 if merged is not None:
                     raw, ext, mime = merged, "wav", "audio/wav"
                 else:
-                    separate_chime = True
+                    separate_chime = use_chime
         token = self.clips.add(raw, mime, ext)
         self.clips.remember_last(token)
         info: dict[str, Any] = {
@@ -280,12 +318,13 @@ class Announcer:
         volume: int | None = None,
         chime: bool | None = None,
         source: str = "service",
+        chime_sound: str | None = None,
     ) -> None:
         await self._announce(
             media_content_id,
             targets,
             volume,
-            separate_chime=self._chime(chime),
+            separate_chime=self._chime(chime, chime_sound, "text"),
             event_data={"kind": "media", "media_content_id": media_content_id, "source": source},
         )
 
@@ -300,7 +339,7 @@ class Announcer:
             self.clip_url(token),
             targets,
             volume,
-            separate_chime=False,
+            separate_chime=None,
             event_data={"kind": "replay", "source": source},
         )
 
@@ -344,7 +383,7 @@ class Announcer:
         }
 
     async def _convert(
-        self, raw: bytes, with_chime: bool = False, normalize: bool = False
+        self, raw: bytes, with_chime: str | None = None, normalize: bool = False
     ) -> tuple[bytes | None, dict[str, Any]]:
         """Convert a recording to 44.1 kHz mono MP3 - the format every Sonos plays.
 
@@ -373,7 +412,7 @@ class Announcer:
             cmd = ["-loglevel", "error", "-fflags", "+genpts"]
             if with_chime:
                 cfd, chime_path = tempfile.mkstemp(prefix="voice_announce_chime_", suffix=".wav")
-                await self.hass.async_add_executor_job(_write_file, cfd, audio.chime_wav(44100))
+                await self.hass.async_add_executor_job(_write_file, cfd, audio.chime_wav(44100, with_chime))
                 cmd += [
                     "-i", chime_path, "-i", path, "-filter_complex",
                     "[0:a]aformat=sample_rates=44100:channel_layouts=mono[c];"
@@ -398,10 +437,11 @@ class Announcer:
         return out, stats
 
     async def async_prepare(self) -> None:
-        """Convert the built-in chime to MP3 once at startup."""
-        mp3, _ = await self._convert(audio.chime_wav(CHIME_RATE))
-        if mp3 is not None:
-            self._chime_token = self.clips.add(mp3, "audio/mpeg", "mp3", ttl=10 * 365 * 24 * 3600)
+        """Convert the configured chimes to MP3 once at startup."""
+        for key in (CONF_CHIME_VOICE, CONF_CHIME_TEXT):
+            name = self._opts.get(key) or audio.DEFAULT_CHIME_SOUND
+            if name in audio.CHIMES:
+                await self._chime_token(name)
 
     # ---------- playback ----------
     async def _announce(
@@ -409,17 +449,18 @@ class Announcer:
         media_content_id: str,
         targets: list[str] | None,
         volume: int | None,
-        separate_chime: bool,
+        separate_chime: str | None,
         event_data: dict[str, Any],
     ) -> None:
         entity_ids = self._targets(targets)
         vol = self._volume(volume)
         data = {**event_data, "entity_id": entity_ids, "volume": vol}
+        chime_url = self.clip_url(await self._chime_token(separate_chime)) if separate_chime else None
         try:
             async with self._lock:
-                if separate_chime:
-                    await self._play(entity_ids, self.clip_url(self._chime_token), vol)
-                    await asyncio.sleep(audio.chime_duration(CHIME_RATE) + CHIME_PAUSE)
+                if chime_url:
+                    await self._play(entity_ids, chime_url, vol)
+                    await asyncio.sleep(audio.chime_duration(CHIME_RATE, separate_chime) + CHIME_PAUSE)
                 await self._play(entity_ids, media_content_id, vol)
         except Exception as err:
             _LOGGER.warning("Ansage fehlgeschlagen: %s", err)

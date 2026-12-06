@@ -20,6 +20,31 @@ say:
     chime:
       selector:
         boolean:
+    chime_sound:
+      selector:
+        select:
+          mode: dropdown
+          options:
+            - value: sanft
+              label: "Sanft"
+            - value: sanft_weich
+              label: "Sanft (weich einblendend)"
+            - value: ding_dong
+              label: "Ding-Dong"
+            - value: drei_ton
+              label: "Drei-Ton"
+            - value: glocke
+              label: "Glocke"
+            - value: hauch
+              label: "Hauch"
+            - value: schimmer
+              label: "Schimmer"
+            - value: aufwind
+              label: "Aufwind"
+            - value: aufmerksam
+              label: "Aufmerksam (Warnung)"
+            - value: "none"
+              label: "Kein Gong"
     tts_engine:
       selector:
         entity:
@@ -68,6 +93,31 @@ play:
     chime:
       selector:
         boolean:
+    chime_sound:
+      selector:
+        select:
+          mode: dropdown
+          options:
+            - value: sanft
+              label: "Sanft"
+            - value: sanft_weich
+              label: "Sanft (weich einblendend)"
+            - value: ding_dong
+              label: "Ding-Dong"
+            - value: drei_ton
+              label: "Drei-Ton"
+            - value: glocke
+              label: "Glocke"
+            - value: hauch
+              label: "Hauch"
+            - value: schimmer
+              label: "Schimmer"
+            - value: aufwind
+              label: "Aufwind"
+            - value: aufmerksam
+              label: "Aufmerksam (Warnung)"
+            - value: "none"
+              label: "Kein Gong"
 
 replay_last:
   fields:
@@ -93,3 +143,41 @@ list_voices:
       example: "de_DE"
       selector:
         text:
+
+play_chime:
+  fields:
+    chime_sound:
+      required: true
+      selector:
+        select:
+          mode: dropdown
+          options:
+            - value: sanft
+              label: "Sanft"
+            - value: sanft_weich
+              label: "Sanft (weich einblendend)"
+            - value: ding_dong
+              label: "Ding-Dong"
+            - value: drei_ton
+              label: "Drei-Ton"
+            - value: glocke
+              label: "Glocke"
+            - value: hauch
+              label: "Hauch"
+            - value: schimmer
+              label: "Schimmer"
+            - value: aufwind
+              label: "Aufwind"
+            - value: aufmerksam
+              label: "Aufmerksam (Warnung)"
+    entity_id:
+      selector:
+        entity:
+          domain: media_player
+          multiple: true
+    volume:
+      selector:
+        number:
+          min: 0
+          max: 100
+          unit_of_measurement: "%"

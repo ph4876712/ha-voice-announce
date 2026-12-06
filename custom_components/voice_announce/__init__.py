@@ -22,6 +22,7 @@ from .const import (
     ATTR_MESSAGE,
     CARD_FILENAME,
     CONF_CHIME,
+    CONF_CHIME_SOUND,
     CONF_LANGUAGE,
     CONF_PRESETS,
     CONF_SIDEBAR,
@@ -38,6 +39,7 @@ from .const import (
     URL_FRONTEND,
     VERSION,
 )
+from .audio import CHIMES
 from .http import ClipView, UploadView
 
 CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
@@ -46,6 +48,7 @@ _BASE = {
     vol.Optional(ATTR_ENTITY_ID): cv.entity_ids,
     vol.Optional(CONF_VOLUME): vol.All(vol.Coerce(int), vol.Range(min=0, max=100)),
     vol.Optional(CONF_CHIME): cv.boolean,
+    vol.Optional(CONF_CHIME_SOUND): vol.In([*CHIMES, "none"]),
 }
 SAY_SCHEMA = vol.Schema(
     {
@@ -57,6 +60,13 @@ SAY_SCHEMA = vol.Schema(
     }
 )
 PLAY_SCHEMA = vol.Schema({vol.Required(ATTR_MEDIA_CONTENT_ID): cv.string, **_BASE})
+CHIME_SCHEMA = vol.Schema(
+    {
+        vol.Required(CONF_CHIME_SOUND): vol.In(list(CHIMES)),
+        vol.Optional(ATTR_ENTITY_ID): cv.entity_ids,
+        vol.Optional(CONF_VOLUME): vol.All(vol.Coerce(int), vol.Range(min=0, max=100)),
+    }
+)
 REPLAY_SCHEMA = vol.Schema(
     {
         vol.Optional(ATTR_ENTITY_ID): cv.entity_ids,
@@ -92,12 +102,14 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
             d.get(CONF_TTS_ENGINE),
             d.get(CONF_LANGUAGE),
             voice=d.get(CONF_VOICE),
+            chime_sound=d.get(CONF_CHIME_SOUND),
         )
 
     async def handle_play(call: ServiceCall) -> None:
         d = call.data
         await _get().play_media(
-            d[ATTR_MEDIA_CONTENT_ID], d.get(ATTR_ENTITY_ID), d.get(CONF_VOLUME), d.get(CONF_CHIME)
+            d[ATTR_MEDIA_CONTENT_ID], d.get(ATTR_ENTITY_ID), d.get(CONF_VOLUME), d.get(CONF_CHIME),
+            chime_sound=d.get(CONF_CHIME_SOUND),
         )
 
     async def handle_replay(call: ServiceCall) -> None:
@@ -107,6 +119,12 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
     hass.services.async_register(DOMAIN, SERVICE_SAY, handle_say, SAY_SCHEMA)
     hass.services.async_register(DOMAIN, SERVICE_PLAY, handle_play, PLAY_SCHEMA)
     hass.services.async_register(DOMAIN, SERVICE_REPLAY_LAST, handle_replay, REPLAY_SCHEMA)
+
+    async def handle_chime(call: ServiceCall) -> None:
+        d = call.data
+        await _get().preview_chime(d[CONF_CHIME_SOUND], d.get(ATTR_ENTITY_ID), d.get(CONF_VOLUME))
+
+    hass.services.async_register(DOMAIN, "play_chime", handle_chime, CHIME_SCHEMA)
 
     async def handle_list_voices(call: ServiceCall) -> ServiceResponse:
         announcer = hass.data.get(DOMAIN)

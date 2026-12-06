@@ -10,8 +10,11 @@ from homeassistant.config_entries import ConfigEntry, ConfigFlow, ConfigFlowResu
 from homeassistant.core import callback
 from homeassistant.helpers import selector
 
+from .audio import CHIMES, DEFAULT_CHIME_SOUND
 from .const import (
     CONF_CHIME,
+    CONF_CHIME_TEXT,
+    CONF_CHIME_VOICE,
     CONF_DEFAULT_TARGETS,
     CONF_LANGUAGE,
     CONF_PRESETS,
@@ -40,6 +43,17 @@ def _voice_selector(voices: list[dict[str, str]] | None):
     )
 
 
+def _chime_selector():
+    return selector.SelectSelector(
+        selector.SelectSelectorConfig(
+            options=[selector.SelectOptionDict(value=k, label=v["label"]) for k, v in CHIMES.items()]
+            + [selector.SelectOptionDict(value="none", label="Kein Gong")],
+            mode=selector.SelectSelectorMode.DROPDOWN,
+            sort=False,
+        )
+    )
+
+
 def _schema(current: dict[str, Any], voices: list[dict[str, str]] | None = None) -> vol.Schema:
     """Build the form schema, pre-filled with current values."""
     return vol.Schema(
@@ -61,6 +75,12 @@ def _schema(current: dict[str, Any], voices: list[dict[str, str]] | None = None)
             vol.Required(
                 CONF_CHIME, default=current.get(CONF_CHIME, DEFAULT_CHIME)
             ): selector.BooleanSelector(),
+            vol.Required(
+                CONF_CHIME_VOICE, default=current.get(CONF_CHIME_VOICE, DEFAULT_CHIME_SOUND)
+            ): _chime_selector(),
+            vol.Required(
+                CONF_CHIME_TEXT, default=current.get(CONF_CHIME_TEXT, DEFAULT_CHIME_SOUND)
+            ): _chime_selector(),
             vol.Required(
                 CONF_SIDEBAR, default=current.get(CONF_SIDEBAR, True)
             ): selector.BooleanSelector(),

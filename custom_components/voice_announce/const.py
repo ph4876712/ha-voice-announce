@@ -1,11 +1,14 @@
 """Constants for Voice Announce."""
 
 DOMAIN = "voice_announce"
-VERSION = "0.3.3"
+VERSION = "0.4.0"
 
 CONF_DEFAULT_TARGETS = "default_targets"
 CONF_VOLUME = "volume"
 CONF_CHIME = "chime"
+CONF_CHIME_SOUND = "chime_sound"          # pro Aufruf
+CONF_CHIME_VOICE = "chime_sound_voice"   # Standard fuer Sprachnachrichten
+CONF_CHIME_TEXT = "chime_sound_text"     # Standard fuer Text-Ansagen/Medien
 CONF_TTS_ENGINE = "tts_engine"
 CONF_LANGUAGE = "language"
 CONF_VOICE = "voice"

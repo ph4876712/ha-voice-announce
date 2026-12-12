@@ -100,12 +100,12 @@ data:
 Die Lautsprecher werden wie bei normalen HA-Aktionen über `target:` gewählt. Möglich sind Entität, Gerät, Bereich, Etage und Label, auch mehrere davon gleichzeitig. Gezählt werden nur Mediaplayer: Hat ein Skript dasselbe Label, wird es ignoriert. Ohne Ziel kommen die Standard-Lautsprecher aus den Einstellungen.
 
 ```yaml
-# alle Lautsprecher mit dem Label „Durchsage Katzenzaun“
+# alle Lautsprecher mit dem Label „Durchsage Garten“
 action: voice_announce.say
 target:
-  label_id: durchsage_katzenzaun
+  label_id: durchsage_garten
 data:
-  message: "Der Katzenzaun ist an."
+  message: "Die Bewässerung ist an."
 ```
 
 ```yaml

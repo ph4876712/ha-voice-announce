@@ -58,10 +58,6 @@
           "name": "Language",
           "description": "e.g. en_US"
         },
-        "entity_id": {
-          "name": "Speakers",
-          "description": "Target media players. Empty = default speakers."
-        },
         "volume": {
           "name": "Volume",
           "description": "Announcement volume in percent."
@@ -88,10 +84,6 @@
           "name": "Media ID or URL",
           "description": "media-source://… or http(s) URL"
         },
-        "entity_id": {
-          "name": "Speakers",
-          "description": "Target media players. Empty = default speakers."
-        },
         "volume": {
           "name": "Volume",
           "description": "Announcement volume in percent."
@@ -110,10 +102,6 @@
       "name": "Replay last voice message",
       "description": "Replays the last recorded voice message.",
       "fields": {
-        "entity_id": {
-          "name": "Speakers",
-          "description": "Target media players. Empty = default speakers."
-        },
         "volume": {
           "name": "Volume",
           "description": "Announcement volume in percent."
@@ -141,10 +129,6 @@
         "chime_sound": {
           "name": "Chime",
           "description": "Sound to play."
-        },
-        "entity_id": {
-          "name": "Speakers",
-          "description": "Target media players. Empty = default speakers."
         },
         "volume": {
           "name": "Volume",

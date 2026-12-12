@@ -58,10 +58,6 @@
           "name": "Sprache",
           "description": "z. B. de (Google) oder de_DE (Piper)"
         },
-        "entity_id": {
-          "name": "Lautsprecher",
-          "description": "Ziel-Mediaplayer. Leer = Standard-Lautsprecher."
-        },
         "volume": {
           "name": "Lautstärke",
           "description": "Lautstärke der Ansage in Prozent. Musik läuft leiser weiter und kommt danach zurück."
@@ -88,10 +84,6 @@
           "name": "Medien-ID oder URL",
           "description": "media-source://… oder http(s)-URL"
         },
-        "entity_id": {
-          "name": "Lautsprecher",
-          "description": "Ziel-Mediaplayer. Leer = Standard-Lautsprecher."
-        },
         "volume": {
           "name": "Lautstärke",
           "description": "Lautstärke der Ansage in Prozent. Musik läuft leiser weiter und kommt danach zurück."
@@ -110,10 +102,6 @@
       "name": "Letzte Sprachnachricht wiederholen",
       "description": "Spielt die zuletzt aufgenommene Sprachnachricht erneut.",
       "fields": {
-        "entity_id": {
-          "name": "Lautsprecher",
-          "description": "Ziel-Mediaplayer. Leer = Standard-Lautsprecher."
-        },
         "volume": {
           "name": "Lautstärke",
           "description": "Lautstärke der Ansage in Prozent. Musik läuft leiser weiter und kommt danach zurück."
@@ -141,10 +129,6 @@
         "chime_sound": {
           "name": "Gong",
           "description": "Klang, der gespielt wird."
-        },
-        "entity_id": {
-          "name": "Lautsprecher",
-          "description": "Ziel-Mediaplayer. Leer = Standard-Lautsprecher."
         },
         "volume": {
           "name": "Lautstärke",

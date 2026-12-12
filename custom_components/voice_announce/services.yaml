@@ -1,4 +1,7 @@
 say:
+  target:
+    entity:
+      domain: media_player
   fields:
     message:
       required: true
@@ -6,11 +9,6 @@ say:
       selector:
         text:
           multiline: true
-    entity_id:
-      selector:
-        entity:
-          domain: media_player
-          multiple: true
     volume:
       selector:
         number:
@@ -73,17 +71,15 @@ say:
             - de_DE-thorsten_emotional-medium
 
 play:
+  target:
+    entity:
+      domain: media_player
   fields:
     media_content_id:
       required: true
       example: "media-source://media_source/local/klingel.mp3"
       selector:
         text:
-    entity_id:
-      selector:
-        entity:
-          domain: media_player
-          multiple: true
     volume:
       selector:
         number:
@@ -120,12 +116,10 @@ play:
               label: "Kein Gong"
 
 replay_last:
+  target:
+    entity:
+      domain: media_player
   fields:
-    entity_id:
-      selector:
-        entity:
-          domain: media_player
-          multiple: true
     volume:
       selector:
         number:
@@ -145,6 +139,9 @@ list_voices:
         text:
 
 play_chime:
+  target:
+    entity:
+      domain: media_player
   fields:
     chime_sound:
       required: true
@@ -170,11 +167,6 @@ play_chime:
               label: "Aufwind"
             - value: aufmerksam
               label: "Aufmerksam (Warnung)"
-    entity_id:
-      selector:
-        entity:
-          domain: media_player
-          multiple: true
     volume:
       selector:
         number:

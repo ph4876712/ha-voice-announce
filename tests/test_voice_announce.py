@@ -325,3 +325,70 @@ async def test_options_flow_has_chime_select(hass):
     r = await hass.config_entries.options.async_init(entry.entry_id)
     keys = [str(k) for k in r["data_schema"].schema]
     assert "chime_sound_voice" in keys and "chime_sound_text" in keys
+
+
+async def _registry_setup(hass):
+    """Zwei Sonos + ein Skript mit Label 'durchsage', Kueche im Bereich 'kueche', Buero an einem Geraet."""
+    from homeassistant.helpers import area_registry as ar, device_registry as dr, entity_registry as er, label_registry as lr
+    from pytest_homeassistant_custom_component.common import MockConfigEntry as MCE
+
+    label = lr.async_get(hass).async_create("Durchsage").label_id
+    area = ar.async_get(hass).async_create("Küche").id
+    src = MCE(domain="sonos"); src.add_to_hass(hass)
+    dev = dr.async_get(hass).async_get_or_create(config_entry_id=src.entry_id, identifiers={("sonos", "buero")})
+    ent = er.async_get(hass)
+    k = ent.async_get_or_create("media_player", "sonos", "k", suggested_object_id="eg_kueche")
+    b = ent.async_get_or_create("media_player", "sonos", "b", suggested_object_id="og_buero", device_id=dev.id)
+    s = ent.async_get_or_create("script", "script", "s", suggested_object_id="sonos_party")
+    ent.async_update_entity(k.entity_id, labels={label}, area_id=area)
+    ent.async_update_entity(b.entity_id, labels={label})
+    ent.async_update_entity(s.entity_id, labels={label})
+    hass.states.async_set("script.sonos_party", "off")
+    hass.states.async_set("media_player.eg_kueche", "idle")
+    hass.states.async_set("media_player.og_buero", "idle")
+    return label, area, dev.id
+
+
+async def test_target_label_area_device(hass):
+    await _setup(hass, chime=False, tts_engine="tts.piper", default_targets=["media_player.wohnzimmer"])
+    label, area, dev = await _registry_setup(hass)
+    calls = async_mock_service(hass, "media_player", "play_media")
+    with patch("homeassistant.components.tts.media_source.generate_media_source_id", return_value="media-source://tts/x"):
+        await hass.services.async_call(DOMAIN, "say", {"message": "a"}, target={"label_id": label}, blocking=True)
+        await hass.services.async_call(DOMAIN, "say", {"message": "b"}, target={"area_id": area}, blocking=True)
+        await hass.services.async_call(DOMAIN, "say", {"message": "c"}, target={"device_id": dev}, blocking=True)
+        await hass.services.async_call(DOMAIN, "say", {"message": "d", "entity_id": "media_player.kuche"}, blocking=True)
+        await hass.services.async_call(DOMAIN, "say", {"message": "e"}, blocking=True)
+        await hass.services.async_call(DOMAIN, "say", {"message": "f"},
+                                       target={"entity_id": "media_player.wohnzimmer", "label_id": label}, blocking=True)
+    got = [c.data["entity_id"] for c in calls]
+    assert got[0] == ["media_player.eg_kueche", "media_player.og_buero"]  # Skript mit Label ignoriert
+    assert got[1] == ["media_player.eg_kueche"]
+    assert got[2] == ["media_player.og_buero"]
+    assert got[3] == ["media_player.kuche"]
+    assert got[4] == ["media_player.wohnzimmer"]  # ohne Ziel: Standard
+    assert got[5] == ["media_player.wohnzimmer", "media_player.eg_kueche", "media_player.og_buero"]
+
+
+async def test_target_label_without_speakers_fails(hass):
+    import pytest
+    from homeassistant.exceptions import HomeAssistantError
+    from homeassistant.helpers import label_registry as lr
+
+    await _setup(hass, chime=False)
+    empty = lr.async_get(hass).async_create("Leer").label_id
+    calls = async_mock_service(hass, "media_player", "play_media")
+    with pytest.raises(HomeAssistantError, match="Keine Lautsprecher"):
+        await hass.services.async_call(DOMAIN, "replay_last", {}, target={"label_id": empty}, blocking=True)
+    assert not calls
+
+
+async def test_upload_with_label(hass, hass_client):
+    await _setup(hass, chime=False)
+    label, _, _ = await _registry_setup(hass)
+    calls = async_mock_service(hass, "media_player", "play_media")
+    client = await hass_client()
+    wav = audio.build_wav(b"\x00\x10" * 24000, 24000)
+    r = await client.post(f"/api/voice_announce/upload?label_id={label}", data=wav, headers={"Content-Type": "audio/wav"})
+    assert r.status == 200, await r.text()
+    assert calls[-1].data["entity_id"] == ["media_player.eg_kueche", "media_player.og_buero"]

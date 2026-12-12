@@ -12,6 +12,7 @@ from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import HomeAssistantError
 
 from .const import DOMAIN, MAX_UPLOAD_BYTES, URL_CLIP, URL_UPLOAD
+from .targets import TARGET_KEYS, resolve_targets
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -26,6 +27,7 @@ class UploadView(HomeAssistantView):
     Query parameters (all optional):
       entity_id  comma-separated media players (default: configured speakers)
       volume     0-100
+      entity_id, area_id, floor_id, label_id, device_id  kommagetrennt
       chime      1/0
       chime_sound Name des Gongs (z. B. sanft, glocke) oder none
       source     free text for the event (e.g. "card", "shortcut")
@@ -52,7 +54,10 @@ class UploadView(HomeAssistantView):
             return self.json_message("Aufnahme zu groß", HTTPStatus.REQUEST_ENTITY_TOO_LARGE)
 
         q = request.query
-        targets = [t.strip() for t in q.get("entity_id", "").split(",") if t.strip()] or None
+        try:
+            targets = resolve_targets(hass, {k: q.get(k) for k in TARGET_KEYS})
+        except HomeAssistantError as err:
+            return self.json_message(str(err), HTTPStatus.BAD_REQUEST)
         volume = None
         if q.get("volume", "") != "":
             try:

@@ -86,13 +86,39 @@ Die Karte wird von der Integration automatisch mitgeladen. Eine Ressource musst 
 
 ```yaml
 action: voice_announce.say
+target:
+  entity_id: [media_player.kuche, media_player.buro]
 data:
   message: "Die Waschmaschine ist fertig."
-  entity_id: [media_player.kuche, media_player.buro]
   volume: 35          # optional
   chime: true         # optional
   chime_sound: aufmerksam  # optional, sonst Standard aus den Einstellungen
 ```
+
+### Lautsprecher wählen
+
+Die Lautsprecher werden wie bei normalen HA-Aktionen über `target:` gewählt. Möglich sind Entität, Gerät, Bereich, Etage und Label, auch mehrere davon gleichzeitig. Gezählt werden nur Mediaplayer: Hat ein Skript dasselbe Label, wird es ignoriert. Ohne Ziel kommen die Standard-Lautsprecher aus den Einstellungen.
+
+```yaml
+# alle Lautsprecher mit dem Label „Durchsage Katzenzaun“
+action: voice_announce.say
+target:
+  label_id: durchsage_katzenzaun
+data:
+  message: "Der Katzenzaun ist an."
+```
+
+```yaml
+# alle Lautsprecher im Erdgeschoss bzw. in der Küche
+action: voice_announce.say
+target:
+  floor_id: erdgeschoss
+  area_id: kueche
+data:
+  message: "Essen ist fertig!"
+```
+
+Findet ein Label oder Bereich keinen Lautsprecher, schlägt die Aktion mit einer klaren Meldung fehl. Sie fällt dann nicht still auf die Standard-Lautsprecher zurück. Ältere Automationen mit `entity_id` unter `data:` funktionieren weiter.
 
 Mit eigener Stimme (z. B. bei Piper):
 
@@ -109,13 +135,14 @@ Welche Stimmen eine Engine kennt, zeigt `voice_announce.list_voices`. Am besten 
 action: voice_announce.play
 data:
   media_content_id: media-source://media_source/local/klingel.mp3
+target:
   entity_id: media_player.wohnzimmer
 ```
 
 ```yaml
 action: voice_announce.replay_last
-data:
-  entity_id: media_player.lounge
+target:
+  area_id: lounge
 ```
 
 Ereignisse, z. B. für eine Push-Benachrichtigung bei einem Fehler:
@@ -174,6 +201,7 @@ Optionale Query-Parameter:
 
 - `entity_id`: kommagetrennt
 - `volume`: 0–100
+- `area_id`, `floor_id`, `label_id`, `device_id`: wie `entity_id`, kommagetrennt
 - `chime`: 1 oder 0
 - `chime_sound`: Name des Gongs, z. B. `sanft` oder `glocke`
 - `source`: freier Text für das Ereignis

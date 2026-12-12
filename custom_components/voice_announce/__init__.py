@@ -10,7 +10,6 @@ from homeassistant.components import panel_custom
 from homeassistant.components.frontend import add_extra_js_url, async_remove_panel
 from homeassistant.components.http import StaticPathConfig
 from homeassistant.config_entries import ConfigEntry
-from homeassistant.const import ATTR_ENTITY_ID
 from homeassistant.core import HomeAssistant, ServiceCall, ServiceResponse, SupportsResponse
 from homeassistant.exceptions import HomeAssistantError
 import homeassistant.helpers.config_validation as cv
@@ -41,11 +40,12 @@ from .const import (
 )
 from .audio import CHIMES
 from .http import ClipView, UploadView
+from .targets import resolve_targets
 
 CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
 
 _BASE = {
-    vol.Optional(ATTR_ENTITY_ID): cv.entity_ids,
+    **cv.ENTITY_SERVICE_FIELDS,
     vol.Optional(CONF_VOLUME): vol.All(vol.Coerce(int), vol.Range(min=0, max=100)),
     vol.Optional(CONF_CHIME): cv.boolean,
     vol.Optional(CONF_CHIME_SOUND): vol.In([*CHIMES, "none"]),
@@ -63,13 +63,13 @@ PLAY_SCHEMA = vol.Schema({vol.Required(ATTR_MEDIA_CONTENT_ID): cv.string, **_BAS
 CHIME_SCHEMA = vol.Schema(
     {
         vol.Required(CONF_CHIME_SOUND): vol.In(list(CHIMES)),
-        vol.Optional(ATTR_ENTITY_ID): cv.entity_ids,
+        **cv.ENTITY_SERVICE_FIELDS,
         vol.Optional(CONF_VOLUME): vol.All(vol.Coerce(int), vol.Range(min=0, max=100)),
     }
 )
 REPLAY_SCHEMA = vol.Schema(
     {
-        vol.Optional(ATTR_ENTITY_ID): cv.entity_ids,
+        **cv.ENTITY_SERVICE_FIELDS,
         vol.Optional(CONF_VOLUME): vol.All(vol.Coerce(int), vol.Range(min=0, max=100)),
     }
 )
@@ -96,7 +96,7 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
         d = call.data
         await _get().say(
             d[ATTR_MESSAGE],
-            d.get(ATTR_ENTITY_ID),
+            resolve_targets(hass, d),
             d.get(CONF_VOLUME),
             d.get(CONF_CHIME),
             d.get(CONF_TTS_ENGINE),
@@ -108,13 +108,13 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
     async def handle_play(call: ServiceCall) -> None:
         d = call.data
         await _get().play_media(
-            d[ATTR_MEDIA_CONTENT_ID], d.get(ATTR_ENTITY_ID), d.get(CONF_VOLUME), d.get(CONF_CHIME),
+            d[ATTR_MEDIA_CONTENT_ID], resolve_targets(hass, d), d.get(CONF_VOLUME), d.get(CONF_CHIME),
             chime_sound=d.get(CONF_CHIME_SOUND),
         )
 
     async def handle_replay(call: ServiceCall) -> None:
         d = call.data
-        await _get().replay_last(d.get(ATTR_ENTITY_ID), d.get(CONF_VOLUME))
+        await _get().replay_last(resolve_targets(hass, d), d.get(CONF_VOLUME))
 
     hass.services.async_register(DOMAIN, SERVICE_SAY, handle_say, SAY_SCHEMA)
     hass.services.async_register(DOMAIN, SERVICE_PLAY, handle_play, PLAY_SCHEMA)
@@ -122,7 +122,7 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
 
     async def handle_chime(call: ServiceCall) -> None:
         d = call.data
-        await _get().preview_chime(d[CONF_CHIME_SOUND], d.get(ATTR_ENTITY_ID), d.get(CONF_VOLUME))
+        await _get().preview_chime(d[CONF_CHIME_SOUND], resolve_targets(hass, d), d.get(CONF_VOLUME))
 
     hass.services.async_register(DOMAIN, "play_chime", handle_chime, CHIME_SCHEMA)
 

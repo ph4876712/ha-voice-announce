@@ -1,6 +1,12 @@
 {
   "domain": "voice_announce",
   "name": "Voice Announce",
+  "after_dependencies": [
+    "ffmpeg",
+    "media_source",
+    "sonos",
+    "tts"
+  ],
   "codeowners": [
     "@ph4876712"
   ],
@@ -10,12 +16,6 @@
     "frontend",
     "media_player",
     "panel_custom"
-  ],
-  "after_dependencies": [
-    "ffmpeg",
-    "media_source",
-    "sonos",
-    "tts"
   ],
   "documentation": "https://github.com/ph4876712/ha-voice-announce",
   "iot_class": "local_push",

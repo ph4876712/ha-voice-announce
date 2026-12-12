@@ -1,142 +1,148 @@
 <img src="custom_components/voice_announce/brand/icon.png" alt="Voice Announce" width="96" align="right">
 
-# Voice Announce für Home Assistant
+# Voice Announce for Home Assistant
 
-Push-to-talk und Text-Ansagen auf Sonos (und andere Mediaplayer), nutzbar im Dashboard, per Kurzbefehl, von der Uhr und in Automationen.
+🇩🇪 [Deutsche Version](README.de.md)
 
-- **Push-to-talk-Karte:** Raum wählen, Taste halten, sprechen, loslassen.
-- **Schnelltasten:** frei hinterlegbare Texte wie „Essen ist fertig!“ mit einem Tipp ansagen.
-- **Seitenleisten-Eintrag „Durchsage“:** optional, ohne eigenes Dashboard.
-- **Visueller Karten-Editor:** alle Optionen per Klick.
-- **Text ansagen:** per Karte oder mit der Aktion `voice_announce.say` (TTS, z. B. Piper).
-- **Audio ansagen:** mit `voice_announce.play` (MP3, Media-Source oder URL).
-- **Wiederholen:** `voice_announce.replay_last` spielt die letzte Sprachnachricht noch einmal ab.
-- **Gong** vor jeder Ansage, neun Klänge zur Auswahl. Für Sprachnachrichten und Text-Ansagen getrennt einstellbar, in Automationen auch pro Ansage.
-- **Feste Ansage-Lautstärke.** Musik läuft leiser weiter und ist danach wieder so laut wie vorher (Sonos-Announce-Modus).
-- **Ereignisse** `voice_announce_sent` und `voice_announce_failed` für Automationen.
-- Keine Cloud und kein ffmpeg. Aufnahmen liegen nur kurz im Arbeitsspeicher von HA.
+Push-to-talk and text announcements on Sonos (and other media players), from the dashboard, a shortcut, your watch, or an automation.
 
-## Schnellstart
+- **Push-to-talk card:** pick a room, hold the button, speak, let go.
+- **Quick buttons:** announce your own texts like "Dinner is ready!" with one tap.
+- **Sidebar entry:** optional, so you don't need your own dashboard.
+- **Visual card editor:** every option is a click away.
+- **Text announcements:** from the card or with the action `voice_announce.say` (TTS, e.g. Piper).
+- **Audio announcements:** with `voice_announce.play` (MP3, media source or URL).
+- **Replay:** `voice_announce.replay_last` plays the last voice message again.
+- **Chime** before every announcement, nine sounds to choose from. Set separately for voice messages and text announcements, and per announcement in automations.
+- **Fixed announcement volume.** Music keeps playing quieter and returns to its previous volume afterwards (Sonos announce mode).
+- **Events** `voice_announce_sent` and `voice_announce_failed` for automations.
+- No cloud. Recordings are converted to MP3 with Home Assistant's own ffmpeg, and quiet recordings are boosted. They are kept only briefly in HA's memory.
 
-1. **Installieren:** In HACS öffnen und herunterladen, danach Home Assistant neu starten.
+> The UI texts of the card and the default quick buttons are in German. You can replace the quick-button texts with your own in the card editor or the integration options.
 
-   [![In HACS öffnen](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=ph4876712&repository=ha-voice-announce&category=integration)
+## Quick start
 
-2. **Einrichten:** Einstellungen → Geräte & Dienste → *Integration hinzufügen* → **Voice Announce**. Lautsprecher, Lautstärke, Gong und TTS-Engine wählen und das Häkchen **„Seitenleisten-Eintrag ‚Durchsage‘ anzeigen“** gesetzt lassen.
+1. **Install:** open in HACS, download, then restart Home Assistant.
 
-3. **Loslegen:** In der Seitenleiste auf **Durchsage** tippen, Raum wählen, Taste halten und sprechen, eine Schnelltaste antippen oder Text eingeben.
+   [![Open in HACS](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=ph4876712&repository=ha-voice-announce&category=integration)
 
-Wer die Karte lieber in ein eigenes Dashboard setzt: Dashboard bearbeiten → *Karte hinzufügen* → **Voice Announce**. Alle Optionen lassen sich dort per Klick einstellen.
+2. **Set up:** Settings → Devices & services → *Add integration* → **Voice Announce**. Choose speakers, volume, chime and TTS engine, and keep **"Show sidebar entry"** ticked.
 
-> Für Push-to-talk muss Home Assistant über **HTTPS** geöffnet sein (z. B. Nabu Casa, Tailscale, Reverse Proxy). Sonst gibt der Browser das Mikrofon nicht frei. Text-Ansagen und Schnelltasten funktionieren auch ohne.
+3. **Use it:** tap **Durchsage** in the sidebar, pick a room, then hold the button and speak, tap a quick button, or type a text.
+
+To put the card on your own dashboard instead: edit dashboard → *Add card* → **Voice Announce**. All options can be set there with a click.
+
+> Push-to-talk needs Home Assistant opened over **HTTPS** (e.g. Nabu Casa, Tailscale, reverse proxy). Otherwise the browser won't allow the microphone. Text announcements and quick buttons work without it.
 
 ## Installation
 
-**HACS:** Menü ⋮ → Benutzerdefinierte Repositories → `https://github.com/ph4876712/ha-voice-announce`, Typ *Integration* → „Voice Announce“ installieren → HA neu starten.
+**HACS:** menu ⋮ → Custom repositories → `https://github.com/ph4876712/ha-voice-announce`, type *Integration* → install "Voice Announce" → restart HA.
 
-**Manuell:** Den Ordner `custom_components/voice_announce` nach `/config/custom_components/` kopieren und HA neu starten.
+**Manual:** copy the folder `custom_components/voice_announce` to `/config/custom_components/` and restart HA.
 
-Danach unter Einstellungen → Geräte & Dienste → *Integration hinzufügen* → **Voice Announce** einrichten. Dort legst du fest:
+Then add it under Settings → Devices & services → *Add integration* → **Voice Announce**. There you set:
 
-- Standard-Lautsprecher
-- Ansage-Lautstärke
-- ob ein Gong kommt
-- TTS-Engine und Sprache
+- default speakers
+- announcement volume
+- chime on/off and the chime sound for voice messages and for text announcements
+- sidebar entry and quick-button texts
+- TTS engine, language and voice
 
-### Voraussetzungen
+### Requirements
 
-| Punkt | Warum |
+| Item | Why |
 |---|---|
-| **Interne URL** unter Einstellungen → System → Netzwerk, z. B. `http://192.168.178.x:8123` | Die Sonos-Lautsprecher holen die Aufnahme bei HA ab. |
-| HA-Container im **Host-Netzwerk** | Sonos und HA müssen sich direkt erreichen. |
-| Dashboard über **HTTPS** (z. B. Tailscale Serve) | Browser und die HA-App geben das Mikrofon nur über HTTPS frei. |
-| TCP-Port **1443** von HA zu den Sonos-Lautsprechern offen | Darüber laufen Sonos-Ansagen mit Lautstärke. |
-| Sonos **S2** | Nur S2 legt die Ansage über laufende Musik. S1-Geräte pausieren die Musik dafür. |
+| **Internal URL** under Settings → System → Network, e.g. `http://192.168.1.x:8123` | The Sonos speakers fetch the recording from HA. |
+| HA container in **host network** mode | Sonos and HA must reach each other directly. |
+| Dashboard over **HTTPS** (e.g. Tailscale Serve) | Browsers and the HA app only allow the microphone over HTTPS. |
+| TCP port **1443** from HA to the Sonos speakers open | Sonos announcements with volume use this port. |
+| Sonos **S2** | Only S2 plays the announcement over running music. S1 devices pause the music instead. |
 
-## Dashboard-Karte
+## Dashboard card
 
 ```yaml
 type: custom:voice-announce-card
-title: Durchsage
-entities:            # optional; ohne Angabe: alle Mediaplayer mit Label „sonos“
-  - media_player.wohnzimmer
-  - entity: media_player.flur_og
-    name: Flur
-show_text: true      # Textfeld für TTS
-show_volume: true    # Lautstärkeregler in der Karte (wird pro Gerät gemerkt)
-preselect: none      # none (Standard) | all | media_player.x | [Liste]
-remember_selection: false  # letzte Raumauswahl pro Gerät merken
-volume: 40           # Startwert des Reglers (bzw. feste Lautstärke ohne Regler)
+title: Announcement
+entities:            # optional; if omitted: all media players with the label "sonos"
+  - media_player.living_room
+  - entity: media_player.hallway_upstairs
+    name: Hallway
+show_text: true      # text field for TTS
+show_volume: true    # volume slider in the card (remembered per device)
+preselect: none      # none (default) | all | media_player.x | [list]
+remember_selection: false  # remember the last room selection per device
+volume: 40           # start value of the slider (or fixed volume without slider)
 chime: true          # optional
-chime_voice: sanft   # optional: Gong für Push-to-Talk
-chime_text: glocke   # optional: Gong für das Textfeld
-chime_presets: ding_dong  # optional: Gong für die Schnelltasten
+chime_voice: sanft   # optional: chime for push-to-talk
+chime_text: glocke   # optional: chime for the text field
+chime_presets: ding_dong  # optional: chime for the quick buttons
+voice: en_US-lessac-medium  # optional: voice for text announcements
 max_seconds: 120
-presets:             # Schnelltasten
-  - Essen ist fertig!
-  - Komme gleich
+presets:             # quick buttons
+  - Dinner is ready!
+  - Coming in a minute
 recorder: auto       # auto | mediarecorder | webaudio
-processing: false    # Echo-/Rauschunterdrückung des Geräts (Standard: aus, Pegelanpassung bleibt an)
-debug: false         # true = nach dem Senden Pegel + Knöpfe zum Anhören (Fehlersuche)
+processing: false    # device echo/noise suppression (default: off, gain control stays on)
+debug: false         # true = show level and playback buttons after sending (troubleshooting)
 ```
 
-Die Karte wird von der Integration automatisch mitgeladen. Eine Ressource musst du nicht anlegen.
+The integration loads the card automatically. You don't need to add a resource.
 
-## Aktionen in Automationen
+## Actions in automations
 
 ```yaml
 action: voice_announce.say
 target:
-  entity_id: [media_player.kuche, media_player.buro]
+  entity_id: [media_player.kitchen, media_player.office]
 data:
-  message: "Die Waschmaschine ist fertig."
+  message: "The washing machine is done."
   volume: 35          # optional
   chime: true         # optional
-  chime_sound: aufmerksam  # optional, sonst Standard aus den Einstellungen
+  chime_sound: aufmerksam  # optional, otherwise the default from the options
 ```
 
-### Lautsprecher wählen
+### Choosing speakers
 
-Die Lautsprecher werden wie bei normalen HA-Aktionen über `target:` gewählt. Möglich sind Entität, Gerät, Bereich, Etage und Label, auch mehrere davon gleichzeitig. Gezählt werden nur Mediaplayer: Hat ein Skript dasselbe Label, wird es ignoriert. Ohne Ziel kommen die Standard-Lautsprecher aus den Einstellungen.
+Pick speakers with `target:` like in any Home Assistant action: entity, device, area, floor or label, also several at once. Only media players count, so a script with the same label is ignored. Without a target, the default speakers from the options are used.
 
 ```yaml
-# alle Lautsprecher mit dem Label „Durchsage Garten“
+# all speakers with the label "Garden announcements"
 action: voice_announce.say
 target:
-  label_id: durchsage_garten
+  label_id: garden_announcements
 data:
-  message: "Die Bewässerung ist an."
+  message: "The sprinklers are on."
 ```
 
 ```yaml
-# alle Lautsprecher im Erdgeschoss bzw. in der Küche
+# all speakers on the ground floor and in the kitchen
 action: voice_announce.say
 target:
-  floor_id: erdgeschoss
-  area_id: kueche
+  floor_id: ground_floor
+  area_id: kitchen
 data:
-  message: "Essen ist fertig!"
+  message: "Dinner is ready!"
 ```
 
-Findet ein Label oder Bereich keinen Lautsprecher, schlägt die Aktion mit einer klaren Meldung fehl. Sie fällt dann nicht still auf die Standard-Lautsprecher zurück. Ältere Automationen mit `entity_id` unter `data:` funktionieren weiter.
+If a label or area contains no speaker, the action fails with a clear message instead of silently falling back to the default speakers. Older automations with `entity_id` under `data:` keep working.
 
-Mit eigener Stimme (z. B. bei Piper):
+With a specific voice (e.g. Piper):
 
 ```yaml
 action: voice_announce.say
 data:
-  message: "Die Pizza ist im Ofen."
-  voice: de_DE-kerstin-low
+  message: "The pizza is in the oven."
+  voice: en_GB-alba-medium
 ```
 
-Welche Stimmen eine Engine kennt, zeigt `voice_announce.list_voices`. Am besten in den Entwicklerwerkzeugen ausführen, die Antwort steht unten. Kennt eine Engine keine Stimmen (z. B. Google Translate), wird ohne Stimme angesagt.
+`voice_announce.list_voices` shows which voices an engine knows. Run it in Developer tools; the response appears below. If an engine has no voices (e.g. Google Translate), the announcement uses its default voice.
 
 ```yaml
 action: voice_announce.play
 data:
-  media_content_id: media-source://media_source/local/klingel.mp3
+  media_content_id: media-source://media_source/local/doorbell.mp3
 target:
-  entity_id: media_player.wohnzimmer
+  entity_id: media_player.living_room
 ```
 
 ```yaml
@@ -145,7 +151,7 @@ target:
   area_id: lounge
 ```
 
-Ereignisse, z. B. für eine Push-Benachrichtigung bei einem Fehler:
+Events, e.g. for a push notification on failure:
 
 ```yaml
 triggers:
@@ -154,86 +160,88 @@ triggers:
 actions:
   - action: notify.mobile_app_iphone
     data:
-      message: "Ansage fehlgeschlagen: {{ trigger.event.data.error }}"
+      message: "Announcement failed: {{ trigger.event.data.error }}"
 ```
 
-Im Ereignis stehen `kind` (`voice`, `tts`, `media` oder `replay`), `entity_id`, `volume`, `source` und bei TTS zusätzlich `message`.
+The event contains `kind` (`voice`, `tts`, `media` or `replay`), `entity_id`, `volume`, `source`, and for TTS also `message`.
 
-## Gong-Klänge
+## Chime sounds
 
-| Name | Klang |
+The sound names are German identifiers; use them exactly as listed.
+
+| Name | Sound |
 |---|---|
-| `sanft` | zwei weiche Töne (Standard) |
-| `sanft_weich` | wie Sanft, sanft eingeblendet |
-| `ding_dong` | klassische Türglocke |
-| `drei_ton` | aufsteigender Dreiklang |
-| `glocke` | einzelner, lang ausklingender Glockenschlag |
-| `hauch` | leiser, warmer Akkord |
-| `schimmer` | heller, schwebender Klang |
-| `aufwind` | kurzer, aufsteigender Ton |
-| `aufmerksam` | zwei kurze, helle Töne für Warnungen |
-| `none` | kein Gong |
+| `sanft` | two soft tones (default) |
+| `sanft_weich` | like sanft, faded in |
+| `ding_dong` | classic doorbell |
+| `drei_ton` | rising three-note chime |
+| `glocke` | single bell with a long decay |
+| `hauch` | quiet, warm chord |
+| `schimmer` | bright, shimmering tone |
+| `aufwind` | short rising tone |
+| `aufmerksam` | two short, bright tones for alerts |
+| `none` | no chime |
 
-Zum Probehören: Aktion **`voice_announce.play_chime`** mit `chime_sound` und Lautsprecher.
+To preview a sound, run **`voice_announce.play_chime`** with `chime_sound` and a speaker.
 
-In den Einstellungen der Integration legst du je einen Standard für **Sprachnachrichten** und für **Text-Ansagen** fest. Eine Ansage in einer Automation kann ihn mit `chime_sound` überschreiben:
+In the integration options you set one default for **voice messages** and one for **text announcements**. An announcement in an automation can override it with `chime_sound`:
 
 ```yaml
 action: voice_announce.say
 data:
-  message: "Die Waschmaschine ist fertig"
+  message: "The washing machine is done"
   chime_sound: aufmerksam
 ```
 
-Schnelltasten können in YAML einen eigenen Gong bekommen:
+Quick buttons can have their own chime in YAML:
 
 ```yaml
 presets:
-  - Essen ist fertig!
-  - { text: "Bitte mal kommen", chime_sound: aufmerksam }
+  - Dinner is ready!
+  - { text: "Please come here", chime_sound: aufmerksam }
 ```
 
-## Upload-API (für Kurzbefehle und Hardware)
+## Upload API (for shortcuts and hardware)
 
-`POST /api/voice_announce/upload`, mit Long-Lived Token als `Authorization: Bearer …`. Die Audiodatei steht im Body, als WAV, MP3 oder M4A, roh oder als Formular-Datei.
+`POST /api/voice_announce/upload` with a long-lived token as `Authorization: Bearer …`. The audio file goes in the body as WAV, MP3 or M4A, either raw or as a form file.
 
-Optionale Query-Parameter:
+Optional query parameters:
 
-- `entity_id`: kommagetrennt
+- `entity_id`: comma-separated
+- `area_id`, `floor_id`, `label_id`, `device_id`: like `entity_id`, comma-separated
 - `volume`: 0–100
-- `area_id`, `floor_id`, `label_id`, `device_id`: wie `entity_id`, kommagetrennt
-- `chime`: 1 oder 0
-- `chime_sound`: Name des Gongs, z. B. `sanft` oder `glocke`
-- `source`: freier Text für das Ereignis
+- `chime`: 1 or 0
+- `chime_sound`: name of the chime, e.g. `sanft` or `glocke`
+- `source`: free text for the event
 
-## iPhone und Apple Watch
+## iPhone and Apple Watch
 
-**Text von der Uhr per Diktat:** Kurzbefehl mit „Text diktieren“ → „Inhalte von URL abrufen“
+**Text from the watch by dictation:** shortcut with "Dictate Text" → "Get Contents of URL"
 
-- URL: `https://<deine-ha-adresse>/api/services/voice_announce/say`
-- Methode: POST
+- URL: `https://<your-ha-address>/api/services/voice_announce/say`
+- Method: POST
 - Header: `Authorization: Bearer <TOKEN>`
-- JSON-Body: `message` = *Diktierter Text*, `entity_id` = `media_player.wohnzimmer`
+- JSON body: `message` = *Dictated Text*, `entity_id` = `media_player.living_room`
 
-Unter „Auf Apple Watch anzeigen“ wird der Kurzbefehl auch auf der Uhr angeboten.
+Turn on "Show on Apple Watch" to offer the shortcut on the watch.
 
-**Eigene Stimme vom iPhone:** Kurzbefehl mit „Audio aufnehmen“ → „Inhalte von URL abrufen“
+**Your own voice from the iPhone:** shortcut with "Record Audio" → "Get Contents of URL"
 
-- URL: `https://<deine-ha-adresse>/api/voice_announce/upload?entity_id=media_player.wohnzimmer`
-- Methode: POST
-- Body: *Datei* = Aufnahme
+- URL: `https://<your-ha-address>/api/voice_announce/upload?entity_id=media_player.living_room`
+- Method: POST
+- Body: *File* = recording
 
-Den Kurzbefehl kannst du auf die Aktionstaste legen.
+You can put the shortcut on the Action button.
 
-## Piper (lokale Sprachausgabe)
+## Piper (local text-to-speech)
 
-Für Home Assistant im Docker-Container läuft Piper als eigener Container:
+For Home Assistant in a Docker container, run Piper as its own container:
 
 ```yaml
 services:
   piper:
     image: rhasspy/wyoming-piper
-    command: --voice de_DE-thorsten-medium
+    command: --voice en_US-lessac-medium
     volumes:
       - ./data:/data
     ports:
@@ -241,31 +249,31 @@ services:
     restart: unless-stopped
 ```
 
-Danach in HA die Integration **Wyoming Protocol** mit Host und Port 10200 hinzufügen und in Voice Announce Piper als TTS-Engine wählen, Sprache `de_DE`.
+Then add the **Wyoming Protocol** integration in HA with the host and port 10200, and choose Piper as the TTS engine in Voice Announce (language e.g. `en_US`).
 
-## Garmin (z. B. Venu 4)
+## Garmin (e.g. Venu 4)
 
-Connect-IQ-Apps haben keinen Zugriff aufs Mikrofon. Freies Sprechen geht deshalb nicht, aber feste Ansagen. Dafür legst du Skripte an und löst sie mit der Connect-IQ-App „Home Assistant“ aus:
+Connect IQ apps can't access the microphone, so free speech isn't possible, but fixed announcements are. Create scripts and trigger them with the Connect IQ app "Home Assistant":
 
 ```yaml
 script:
-  durchsage_essen:
-    alias: "Durchsage – Essen ist fertig"
+  announce_dinner:
+    alias: "Announcement – dinner is ready"
     sequence:
       - action: voice_announce.say
         data:
-          message: "Das Essen ist fertig!"
-  durchsage_wiederholen:
-    alias: "Durchsage – letzte wiederholen"
+          message: "Dinner is ready!"
+  announce_repeat:
+    alias: "Announcement – repeat last"
     sequence:
       - action: voice_announce.replay_last
 ```
 
-## Entwicklung
+## Development
 
 ```bash
 pip install pytest-homeassistant-custom-component mutagen ha-ffmpeg
 pytest
 ```
 
-Lizenz: MIT
+License: MIT

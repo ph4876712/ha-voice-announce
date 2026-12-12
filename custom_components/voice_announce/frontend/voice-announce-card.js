@@ -3,7 +3,7 @@
  *
  * type: custom:voice-announce-card
  * title: Durchsage            (optional)
- * entities:                   (optional; sonst alle Mediaplayer mit Label "sonos")
+ * entities:                   (optional; sonst Label "sonos", sonst alle Sonos, sonst alle Mediaplayer)
  *   - media_player.wohnzimmer
  * show_text: true             (optional, Textfeld für TTS)
  * volume: 40                  (optional, sonst Integrations-Standard)
@@ -18,7 +18,7 @@
  */
 
 const TARGET_RATE = 24000;
-const CARD_VERSION = "1.0.0";
+const CARD_VERSION = "1.0.1";
 const CHIME_OPTIONS = [
   { value: "sanft", label: "Sanft" },
   { value: "sanft_weich", label: "Sanft (weich einblendend)" },
@@ -67,7 +67,10 @@ class VoiceAnnounceCard extends HTMLElement {
     }
     const all = Object.keys(hass.states).filter((e) => e.startsWith("media_player."));
     const reg = hass.entities || {};
-    const sonos = all.filter((e) => (reg[e]?.labels || []).includes("sonos"));
+    // 1. eigenes Label "sonos"  2. alle Lautsprecher der Sonos-Integration  3. alle Mediaplayer
+    const labeled = all.filter((e) => (reg[e]?.labels || []).includes("sonos"));
+    if (labeled.length) return labeled;
+    const sonos = all.filter((e) => reg[e]?.platform === "sonos");
     return sonos.length ? sonos : all;
   }
 
@@ -562,7 +565,7 @@ function encodeWav(samples, rate) {
 // ---------- Visueller Editor ----------
 const EDITOR_LABELS = {
   title: "Titel",
-  entities: "Lautsprecher (leer = alle mit Label „sonos“)",
+  entities: "Lautsprecher (leer = alle Sonos bzw. alle mit Label „sonos“)",
   preselect: "Vorauswahl beim Öffnen",
   remember_selection: "Letzte Raumauswahl auf diesem Gerät merken",
   show_volume: "Lautstärkeregler anzeigen",

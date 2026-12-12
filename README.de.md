@@ -60,7 +60,7 @@ Danach unter Einstellungen → Geräte & Dienste → *Integration hinzufügen* �
 ```yaml
 type: custom:voice-announce-card
 title: Durchsage
-entities:            # optional; ohne Angabe: alle Mediaplayer mit Label „sonos“
+entities:            # optional; ohne Angabe: Mediaplayer mit Label „sonos“, sonst alle Sonos, sonst alle Mediaplayer
   - media_player.wohnzimmer
   - entity: media_player.flur_og
     name: Flur

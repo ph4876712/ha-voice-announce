@@ -63,7 +63,7 @@ Then add it under Settings → Devices & services → *Add integration* → **Vo
 ```yaml
 type: custom:voice-announce-card
 title: Announcement
-entities:            # optional; if omitted: all media players with the label "sonos"
+entities:            # optional; if omitted: media players labeled "sonos", else all Sonos speakers, else all media players
   - media_player.living_room
   - entity: media_player.hallway_upstairs
     name: Hallway

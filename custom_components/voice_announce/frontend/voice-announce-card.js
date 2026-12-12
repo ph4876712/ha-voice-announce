@@ -18,7 +18,7 @@
  */
 
 const TARGET_RATE = 24000;
-const CARD_VERSION = "0.5.1";
+const CARD_VERSION = "0.5.2";
 const CHIME_OPTIONS = [
   { value: "sanft", label: "Sanft" },
   { value: "sanft_weich", label: "Sanft (weich einblendend)" },

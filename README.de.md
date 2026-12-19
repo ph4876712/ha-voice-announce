@@ -16,7 +16,7 @@ Push-to-talk und Text-Ansagen auf Sonos (und andere Mediaplayer), nutzbar im Das
 - **Gong** vor jeder Ansage, neun Klänge zur Auswahl. Für Sprachnachrichten und Text-Ansagen getrennt einstellbar, in Automationen auch pro Ansage.
 - **Feste Ansage-Lautstärke.** Musik läuft leiser weiter und ist danach wieder so laut wie vorher (Sonos-Announce-Modus).
 - **Ereignisse** `voice_announce_sent` und `voice_announce_failed` für Automationen.
-- Keine Cloud. Aufnahmen wandelt das ffmpeg von HA in MP3 um, leise Aufnahmen werden angehoben. Sie liegen nur kurz im Arbeitsspeicher von HA.
+- Keine Cloud. Aufnahmen wandelt das ffmpeg von HA in MP3 um, leise Aufnahmen werden angehoben. Sie liegen nur kurz im Arbeitsspeicher von HA. Die Lautsprecher holen sie über signierte Links ab, die nach 5 Minuten ablaufen.
 
 ## Schnellstart
 

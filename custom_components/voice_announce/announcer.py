@@ -4,12 +4,14 @@ from __future__ import annotations
 
 import asyncio
 from dataclasses import dataclass
+from datetime import timedelta
 import logging
 import re
 import secrets
 import time
 from typing import Any
 
+from homeassistant.components.http.auth import async_sign_path
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import HomeAssistantError
@@ -37,14 +39,26 @@ from .const import (
 _LOGGER = logging.getLogger(__name__)
 
 CHIME_RATE = 24000
+CLIP_URL_VALIDITY = timedelta(minutes=5)  # signierte Clip-URLs laufen ab
 CHIME_PAUSE = 0.35  # kleine Luft zwischen Gong und Ansage
 SILENT_PEAK_DB = -50.0  # Spitzenpegel darunter = praktisch keine Stimme
 MAX_GAIN_DB = 30.0
 
 
-def _write_file(fd: int, data: bytes) -> None:
-    with open(fd, "wb") as fh:
+def _write_temp(data: bytes, prefix: str, suffix: str = "") -> str:
+    """Write data to a new temp file (runs in the executor) and return its path."""
+    import os
+    import tempfile
+
+    fd, path = tempfile.mkstemp(prefix=prefix, suffix=suffix)
+    with os.fdopen(fd, "wb") as fh:
         fh.write(data)
+    return path
+
+
+def _chime_temp(name: str) -> str:
+    """Synthesize a chime and write it to a temp WAV (executor only)."""
+    return _write_temp(audio.chime_wav(44100, name), "voice_announce_chime_", ".wav")
 
 
 def _remove_file(path: str) -> None:
@@ -191,10 +205,20 @@ class Announcer:
         except NoURLAvailableError:
             return get_url(self.hass, allow_cloud=False)
 
-    def clip_url(self, token: str) -> str:
+    def clip_path(self, token: str) -> str:
+        """Signed, short-lived path to a clip (works without auth header, expires)."""
         clip = self.clips.get(token)
         ext = clip.ext if clip else "wav"
-        return f"{self.base_url()}{URL_CLIP}/{token}.{ext}"
+        return async_sign_path(
+            self.hass,
+            f"{URL_CLIP}/{token}.{ext}",
+            CLIP_URL_VALIDITY,
+            use_content_user=True,
+        )
+
+    def clip_url(self, token: str) -> str:
+        """Absolute signed URL for the speakers - sign anew for every playback."""
+        return f"{self.base_url()}{self.clip_path(token)}"
 
     # ---------- public API ----------
     async def say(
@@ -277,7 +301,9 @@ class Announcer:
         else:
             _LOGGER.warning("Aufnahme (%s, %s Bytes) wird ohne Umwandlung abgespielt", ext, len(raw))
             if use_chime:
-                merged = audio.prepend_chime(raw, use_chime)
+                merged = await self.hass.async_add_executor_job(
+                    audio.prepend_chime, raw, use_chime
+                )
                 if merged is not None:
                     raw, ext, mime = merged, "wav", "audio/wav"
                 else:
@@ -285,8 +311,7 @@ class Announcer:
         token = self.clips.add(raw, mime, ext)
         self.clips.remember_last(token)
         info: dict[str, Any] = {
-            "clip": token,
-            "url": f"{URL_CLIP}/{token}.{ext}",
+            "url": self.clip_path(token),
             "input": {"format": in_ext, "bytes": in_bytes},
             "output": {"format": ext, "bytes": len(raw)},
             **stats,
@@ -307,7 +332,8 @@ class Announcer:
             targets,
             volume,
             separate_chime=separate_chime,
-            event_data={"kind": "voice", "source": source, **info},
+            # Keine Clip-Adresse ins Event: wer Events liest, soll die Aufnahme nicht abrufen koennen
+            event_data={"kind": "voice", "source": source, **{k: v for k, v in info.items() if k != "url"}},
         )
         return info
 
@@ -394,13 +420,12 @@ class Announcer:
         Returns (None, stats) if ffmpeg is missing or fails.
         """
         stats: dict[str, Any] = {}
-        import tempfile
-
-        # Ueber Temp-Dateien statt Pipe: MP4 aus iOS hat den Index oft am Dateiende
-        fd, path = tempfile.mkstemp(prefix="voice_announce_")
-        chime_path = None
+        # Ueber Temp-Dateien statt Pipe: MP4 aus iOS hat den Index oft am Dateiende.
+        # Anlegen, Schreiben und Loeschen laufen im Executor, nie im Event-Loop.
+        path: str | None = None
+        chime_path: str | None = None
         try:
-            await self.hass.async_add_executor_job(_write_file, fd, raw)
+            path = await self.hass.async_add_executor_job(_write_temp, raw, "voice_announce_")
             gain = 0.0
             if normalize:
                 stats = await self._measure(path)
@@ -411,8 +436,9 @@ class Announcer:
             voice = f"aresample=44100,aformat=sample_rates=44100:channel_layouts=mono,volume={gain}dB"
             cmd = ["-loglevel", "error", "-fflags", "+genpts"]
             if with_chime:
-                cfd, chime_path = tempfile.mkstemp(prefix="voice_announce_chime_", suffix=".wav")
-                await self.hass.async_add_executor_job(_write_file, cfd, audio.chime_wav(44100, with_chime))
+                chime_path = await self.hass.async_add_executor_job(
+                    _chime_temp, with_chime
+                )
                 cmd += [
                     "-i", chime_path, "-i", path, "-filter_complex",
                     "[0:a]aformat=sample_rates=44100:channel_layouts=mono[c];"
@@ -427,7 +453,8 @@ class Announcer:
             _LOGGER.warning("ffmpeg nicht nutzbar (%s): %s", self._ffmpeg(), exc)
             return None, stats
         finally:
-            await self.hass.async_add_executor_job(_remove_file, path)
+            if path:
+                await self.hass.async_add_executor_job(_remove_file, path)
             if chime_path:
                 await self.hass.async_add_executor_job(_remove_file, chime_path)
         if code != 0 or not out:

@@ -98,11 +98,15 @@ async def _read_multipart(request: web.Request) -> bytes:
 
 
 class ClipView(HomeAssistantView):
-    """Serve a stored clip. No auth: Sonos cannot send tokens, the URL itself is the secret."""
+    """Serve a stored clip.
+
+    Requires auth. Speakers get a signed, short-lived URL (authSig) from
+    Announcer.clip_url, so they need no header and the link expires.
+    """
 
     url = URL_CLIP + "/{filename}"
     name = "api:voice_announce:clip"
-    requires_auth = False
+    requires_auth = True
 
     async def get(self, request: web.Request, filename: str) -> web.Response:
         announcer = _announcer(request.app["hass"])

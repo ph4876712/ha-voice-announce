@@ -152,7 +152,9 @@ def chime_wav(sample_rate: int = 24000, name: str = DEFAULT_CHIME_SOUND) -> byte
 
 
 def chime_duration(sample_rate: int = 24000, name: str = DEFAULT_CHIME_SOUND) -> float:
-    return len(chime_pcm(sample_rate, 1, name)) / 2 / sample_rate
+    """Length in seconds, computed without synthesizing (safe in the event loop)."""
+    spec = CHIMES.get(name) or CHIMES[DEFAULT_CHIME_SOUND]
+    return (int(spec["length"] * sample_rate) + int(CHIME_GAP * sample_rate)) / sample_rate
 
 
 def prepend_chime(raw: bytes, name: str = DEFAULT_CHIME_SOUND) -> bytes | None:

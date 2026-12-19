@@ -16,7 +16,7 @@ Push-to-talk and text announcements on Sonos (and other media players), from the
 - **Chime** before every announcement, nine sounds to choose from. Set separately for voice messages and text announcements, and per announcement in automations.
 - **Fixed announcement volume.** Music keeps playing quieter and returns to its previous volume afterwards (Sonos announce mode).
 - **Events** `voice_announce_sent` and `voice_announce_failed` for automations.
-- No cloud. Recordings are converted to MP3 with Home Assistant's own ffmpeg, and quiet recordings are boosted. They are kept only briefly in HA's memory.
+- No cloud. Recordings are converted to MP3 with Home Assistant's own ffmpeg, and quiet recordings are boosted. They are kept only briefly in HA's memory, and the speakers fetch them through signed links that expire after 5 minutes.
 
 > The UI texts of the card and the default quick buttons are in German. You can replace the quick-button texts with your own in the card editor or the integration options.
 

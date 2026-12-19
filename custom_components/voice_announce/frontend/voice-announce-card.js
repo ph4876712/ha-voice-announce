@@ -18,7 +18,7 @@
  */
 
 const TARGET_RATE = 24000;
-const CARD_VERSION = "1.0.1";
+const CARD_VERSION = "1.0.2";
 const CHIME_OPTIONS = [
   { value: "sanft", label: "Sanft" },
   { value: "sanft_weich", label: "Sanft (weich einblendend)" },
@@ -130,7 +130,7 @@ class VoiceAnnounceCard extends HTMLElement {
       </style>
       <ha-card>
         <div class="ver">v${CARD_VERSION}</div>
-        ${this._config.title ? `<div class="title">${this._config.title}</div>` : ""}
+        ${this._config.title ? `<div class="title"></div>` : ""}
         <div class="chips"></div>
         ${this._config.show_volume ? `
         <div class="vol">
@@ -153,6 +153,9 @@ class VoiceAnnounceCard extends HTMLElement {
           <button class="send">Ansagen</button>
         </div>` : ""}
       </ha-card>`;
+    // Titel als Text setzen, nie als HTML (Konfiguration darf kein Markup einschleusen)
+    const titleEl = root.querySelector(".title");
+    if (titleEl) titleEl.textContent = this._config.title;
     this._root = root;
     if (this._config.show_volume) {
       const slider = root.querySelector(".vol-slider");

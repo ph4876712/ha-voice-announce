@@ -72,7 +72,7 @@ async def test_say_without_chime_uses_defaults(hass):
     assert calls[0].data["extra"] == {"volume": 30}
 
 
-async def test_upload_merges_chime_and_serves_clip(hass, hass_client):
+async def test_upload_merges_chime_and_serves_clip(hass, hass_client, hass_client_no_auth):
     await _setup(hass)
     calls = async_mock_service(hass, "media_player", "play_media")
     client = await hass_client()
@@ -84,20 +84,32 @@ async def test_upload_merges_chime_and_serves_clip(hass, hass_client):
     url = calls[0].data["media_content_id"]
     assert calls[0].data["extra"] == {"volume": 20}
     path = url.split(":8123", 1)[1]
-    # Clip ohne Auth abrufbar
-    from aiohttp import ClientSession
-    anon = await hass_client()  # authed client; check unauth separately via raw path
+    assert "authSig=" in path  # signierte, ablaufende URL fuer die Lautsprecher
+    # Signierte URL funktioniert ohne Auth-Header (so ruft Sonos ab)
+    anon = await hass_client_no_auth()
     r = await anon.get(path)
+    assert r.status == 200
     body = await r.read()
     assert body[:3] == b"ID3" or body[0] == 0xFF  # nach MP3 umgewandelt
-    assert url.endswith(".mp3")
+    assert _p(url).endswith(".mp3")
     assert len(body) > 25000  # ~2,2 s bei 128 kbit/s
-    r = await anon.get("/api/voice_announce/clip/doesnotexist.wav")
+    # ohne Signatur: kein Zugriff
+    r = await anon.get(_p(url))
+    assert r.status == 401
+    r = await client.get("/api/voice_announce/clip/doesnotexist.wav")
     assert r.status == 404
 
     # replay_last
     await hass.services.async_call(DOMAIN, "replay_last", {"entity_id": "media_player.kuche"}, blocking=True)
-    assert calls[-1].data["media_content_id"] == url
+    assert _p(calls[-1].data["media_content_id"]) == _p(url)
+    assert "authSig=" in calls[-1].data["media_content_id"]  # frisch signiert
+
+
+def _p(url: str) -> str:
+    """Path of a (signed) URL without host and query."""
+    from urllib.parse import urlsplit
+
+    return urlsplit(url).path
 
 
 async def test_upload_requires_auth(hass, hass_client_no_auth):
@@ -107,14 +119,29 @@ async def test_upload_requires_auth(hass, hass_client_no_auth):
     assert r.status == 401
 
 
-async def test_clip_without_auth(hass, hass_client_no_auth):
+async def test_clip_needs_signature(hass, hass_client_no_auth):
     await _setup(hass)
     ann = hass.data[DOMAIN]
     token = ann.clips.add(b"RIFFxxxxWAVE", "audio/wav", "wav")
     client = await hass_client_no_auth()
     r = await client.get(f"/api/voice_announce/clip/{token}.wav")
+    assert r.status == 401  # Token allein reicht nicht
+    r = await client.get(ann.clip_path(token))
     assert r.status == 200
     assert r.headers["Content-Type"] == "audio/wav"
+
+
+async def test_signed_clip_url_expires(hass, hass_client_no_auth):
+    from datetime import timedelta
+    from unittest.mock import patch as _patch
+
+    await _setup(hass)
+    ann = hass.data[DOMAIN]
+    token = ann.clips.add(b"RIFFxxxxWAVE", "audio/wav", "wav")
+    with _patch("custom_components.voice_announce.announcer.CLIP_URL_VALIDITY", timedelta(seconds=-1)):
+        expired = ann.clip_path(token)
+    client = await hass_client_no_auth()
+    assert (await client.get(expired)).status == 401
 
 
 async def test_m4a_upload_plays_separate_chime(hass, hass_client):
@@ -126,7 +153,7 @@ async def test_m4a_upload_plays_separate_chime(hass, hass_client):
                               headers={"Content-Type": "audio/x-m4a"})
     assert r.status == 200
     assert len(calls) == 2
-    assert calls[1].data["media_content_id"].endswith(".m4a")
+    assert _p(calls[1].data["media_content_id"]).endswith(".m4a")
 
 
 async def test_real_m4a_converted_to_mp3(hass, hass_client):
@@ -142,7 +169,7 @@ async def test_real_m4a_converted_to_mp3(hass, hass_client):
         r = await client.post("/api/voice_announce/upload", data=data, headers={"Content-Type": "audio/mp4"})
     assert r.status == 200, await r.text()
     assert len(calls) == 1  # Gong + Stimme in EINER MP3
-    assert calls[0].data["media_content_id"].endswith(".mp3")
+    assert _p(calls[0].data["media_content_id"]).endswith(".mp3")
 
 
 async def test_fragmented_ios_mp4(hass, hass_client):
@@ -161,7 +188,7 @@ async def test_fragmented_ios_mp4(hass, hass_client):
     assert r.status == 200, await r.text()
     assert len(calls) == 1
     url = calls[0].data["media_content_id"]
-    assert url.endswith(".mp3")
+    assert _p(url).endswith(".mp3")
     body = await (await client.get(url.split(":8123", 1)[1])).read()
     # Dauer pruefen: Gong (~1.85 s) + Stimme (~2.6 s)
     p = tempfile.mktemp(suffix=".mp3"); open(p, "wb").write(body)
@@ -189,7 +216,8 @@ async def test_level_quiet_voice_gets_gain(hass, hass_client):
     assert -55 < info["mean_volume"] < -20, info
     assert 1.5 < info["duration"] < 2.5, info
     assert 10 <= info["gain_db"] <= 30, info
-    assert info["url"].startswith("/api/voice_announce/clip/") and info["url"].endswith(".mp3")
+    assert info["url"].startswith("/api/voice_announce/clip/") and _p(info["url"]).endswith(".mp3")
+    assert "authSig=" in info["url"] and "clip" not in info
     r = await client.get(info["url"])
     assert r.status == 200
 
@@ -303,7 +331,7 @@ async def test_chime_sound_per_call_and_per_kind(hass):
     glocke = calls[0].data["media_content_id"]
     warn = calls[2].data["media_content_id"]
     assert glocke != warn
-    assert glocke.endswith(announcer.clip_url(announcer._chime_tokens["glocke"]).rsplit("/", 1)[1])
+    assert announcer._chime_tokens["glocke"] in _p(glocke) and "authSig=" in glocke
     assert "aufmerksam" in announcer._chime_tokens
     # Pausen entsprechen der Gong-Laenge
     assert sleep.call_args_list[0].args[0] > sleep.call_args_list[1].args[0]
@@ -392,3 +420,49 @@ async def test_upload_with_label(hass, hass_client):
     r = await client.post(f"/api/voice_announce/upload?label_id={label}", data=wav, headers={"Content-Type": "audio/wav"})
     assert r.status == 200, await r.text()
     assert calls[-1].data["entity_id"] == ["media_player.eg_kueche", "media_player.og_buero"]
+
+
+async def test_event_has_no_clip_address(hass, hass_client):
+    await _setup(hass)
+    async_mock_service(hass, "media_player", "play_media")
+    events = []
+    hass.bus.async_listen("voice_announce_sent", lambda e: events.append(e))
+    client = await hass_client()
+    wav = audio.build_wav(b"\x00\x10" * 24000, 24000)
+    r = await client.post("/api/voice_announce/upload", data=wav, headers={"Content-Type": "audio/wav"})
+    assert r.status == 200
+    await hass.async_block_till_done()
+    assert events and "url" not in events[0].data and "clip" not in events[0].data
+
+
+async def test_no_blocking_calls_in_event_loop(hass, hass_client):
+    """Temp-Dateien und Gong-Synthese laufen im Executor."""
+    from unittest.mock import patch as _patch
+    import tempfile
+
+    await _setup(hass)
+    ann = hass.data[DOMAIN]
+    loop_thread = __import__("threading").get_ident()
+    seen = []
+    real_mkstemp = tempfile.mkstemp
+    real_synth = audio._synth
+
+    def spy_mkstemp(*a, **k):
+        seen.append(("mkstemp", __import__("threading").get_ident() == loop_thread))
+        return real_mkstemp(*a, **k)
+
+    def spy_synth(*a, **k):
+        seen.append(("synth", __import__("threading").get_ident() == loop_thread))
+        return real_synth(*a, **k)
+
+    audio.chime_pcm.cache_clear()
+    with _patch("tempfile.mkstemp", spy_mkstemp), _patch.object(audio, "_synth", spy_synth):
+        async_mock_service(hass, "media_player", "play_media")
+        ann._chime_tokens.clear()
+        await ann._chime_token("glocke")
+        await ann._convert(audio.build_wav(b"\x00\x10" * 2400, 24000), with_chime="drei_ton", normalize=True)
+        # Fallback ohne ffmpeg: Gong vor WAV schneiden
+        with _patch.object(type(ann), "_convert", return_value=(None, {})):
+            await ann.play_clip(audio.build_wav(b"\x00\x10" * 2400, 24000), "audio/wav", chime_sound="hauch")
+    assert seen, "nichts beobachtet"
+    assert not [s for s in seen if s[1]], f"im Event-Loop: {seen}"

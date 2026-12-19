@@ -34,6 +34,10 @@ To put the card on your own dashboard instead: edit dashboard → *Add card* →
 
 > Push-to-talk needs Home Assistant opened over **HTTPS** (e.g. Nabu Casa, Tailscale, reverse proxy). Otherwise the browser won't allow the microphone. Text announcements and quick buttons work without it.
 
+## Beta versions
+
+New features first appear as beta versions (e.g. `1.1.0b1`). HACS only offers them if you turn on **"Show beta versions"** for Voice Announce (⋮ menu → Redownload). Everyone else stays on the latest stable version. To go back, pick an older version there.
+
 ## Installation
 
 **HACS:** menu ⋮ → Custom repositories → `https://github.com/ph4876712/ha-voice-announce`, type *Integration* → install "Voice Announce" → restart HA.

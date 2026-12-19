@@ -2,9 +2,12 @@ name: Release
 
 # Legt automatisch ein GitHub-Release an, sobald sich die Version in der
 # manifest.json aendert. HACS bietet Updates dann von selbst an.
+#
+# - Stabile Versionen (z. B. 1.1.0) nur von main.
+# - Vorabversionen (z. B. 1.1.0b1, 1.1.0rc1) von jedem Zweig, markiert als
+#   "Pre-release". HACS zeigt sie nur, wenn "Beta-Versionen anzeigen" an ist.
 on:
   push:
-    branches: [main]
     paths:
       - custom_components/voice_announce/manifest.json
   workflow_dispatch:
@@ -20,18 +23,40 @@ jobs:
 
       - name: Version lesen
         id: v
-        run: echo "version=$(jq -r .version custom_components/voice_announce/manifest.json)" >> "$GITHUB_OUTPUT"
+        run: |
+          version=$(jq -r .version custom_components/voice_announce/manifest.json)
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          if [[ "$version" =~ (a|b|rc)[0-9]+$ ]]; then
+            echo "pre=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "pre=false" >> "$GITHUB_OUTPUT"
+          fi
 
       - name: Release anlegen (falls neu)
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           VERSION: ${{ steps.v.outputs.version }}
+          PRE: ${{ steps.v.outputs.pre }}
+          BRANCH: ${{ github.ref_name }}
         run: |
+          if [ "$PRE" != "true" ] && [ "$BRANCH" != "main" ]; then
+            echo "Stabile Version v$VERSION auf Zweig $BRANCH - Release nur von main."
+            exit 0
+          fi
           if gh release view "v$VERSION" >/dev/null 2>&1; then
             echo "Release v$VERSION existiert bereits."
             exit 0
           fi
-          gh release create "v$VERSION" \
-            --title "v$VERSION" \
-            --target "$GITHUB_SHA" \
-            --generate-notes
+          if [ "$PRE" = "true" ]; then
+            gh release create "v$VERSION" \
+              --title "v$VERSION (Beta)" \
+              --target "$GITHUB_SHA" \
+              --generate-notes \
+              --prerelease --latest=false
+          else
+            gh release create "v$VERSION" \
+              --title "v$VERSION" \
+              --target "$GITHUB_SHA" \
+              --generate-notes \
+              --latest
+          fi

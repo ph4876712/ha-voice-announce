@@ -32,6 +32,10 @@ Wer die Karte lieber in ein eigenes Dashboard setzt: Dashboard bearbeiten → *K
 
 > Für Push-to-talk muss Home Assistant über **HTTPS** geöffnet sein (z. B. Nabu Casa, Tailscale, Reverse Proxy). Sonst gibt der Browser das Mikrofon nicht frei. Text-Ansagen und Schnelltasten funktionieren auch ohne.
 
+## Beta-Versionen
+
+Neue Funktionen erscheinen zuerst als Beta (z. B. `1.1.0b1`). HACS bietet sie nur an, wenn bei Voice Announce **„Beta-Versionen anzeigen“** eingeschaltet ist (Menü ⋮ → Erneut herunterladen). Alle anderen bleiben auf der neuesten stabilen Version. Zurück geht es dort über die Auswahl einer älteren Version.
+
 ## Installation
 
 **HACS:** Menü ⋮ → Benutzerdefinierte Repositories → `https://github.com/ph4876712/ha-voice-announce`, Typ *Integration* → „Voice Announce“ installieren → HA neu starten.

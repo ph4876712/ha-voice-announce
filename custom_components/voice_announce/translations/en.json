@@ -12,10 +12,14 @@
           "language": "TTS language, e.g. de (Google) or de_DE (Piper)",
           "sidebar_panel": "Show “Durchsage” in the sidebar",
           "presets": "Quick buttons for the sidebar (one text per field)",
-          "voice": "Voice (optional, e.g. de_DE-kerstin-low – see action “List voices”)",
+          "voice": "Voice",
           "chime_sound_voice": "Chime for voice messages (push-to-talk)",
           "chime_sound_text": "Chime for text announcements and media",
           "chime_pause_ms": "Pause between chime and announcement"
+        },
+        "data_description": {
+          "voice": "Only for TTS engines that offer voices, e.g. Piper. If the engine has no voices, clear this field.",
+          "tts_engine": "After changing the engine, save and reopen the options – the matching voice selection then appears."
         }
       }
     },
@@ -35,10 +39,14 @@
           "language": "TTS language, e.g. de (Google) or de_DE (Piper)",
           "sidebar_panel": "Show “Durchsage” in the sidebar",
           "presets": "Quick buttons for the sidebar (one text per field)",
-          "voice": "Voice (optional, e.g. de_DE-kerstin-low – see action “List voices”)",
+          "voice": "Voice",
           "chime_sound_voice": "Chime for voice messages (push-to-talk)",
           "chime_sound_text": "Chime for text announcements and media",
           "chime_pause_ms": "Pause between chime and announcement"
+        },
+        "data_description": {
+          "voice": "Only for TTS engines that offer voices, e.g. Piper. If the engine has no voices, clear this field.",
+          "tts_engine": "After changing the engine, save and reopen the options – the matching voice selection then appears."
         }
       }
     }

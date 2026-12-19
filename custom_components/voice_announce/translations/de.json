@@ -18,8 +18,8 @@
           "chime_pause_ms": "Pause zwischen Gong und Ansage"
         },
         "data_description": {
-          "voice": "Nur bei TTS-Engines mit Stimmenauswahl, z. B. Piper. Bietet die Engine keine Stimmen, das Feld leeren.",
-          "tts_engine": "Nach einem Wechsel der Engine speichern und die Optionen erneut öffnen – dann erscheint die passende Stimmenauswahl."
+          "voice": "Stimmen deiner TTS-Engine, z. B. Piper. Erscheint nur bei Engines mit Stimmenauswahl.",
+          "tts_engine": "Bei einem Wechsel der Engine wird die bisherige Stimme verworfen. Speichern und die Optionen erneut öffnen, um eine neue Stimme zu wählen."
         }
       }
     },
@@ -45,8 +45,8 @@
           "chime_pause_ms": "Pause zwischen Gong und Ansage"
         },
         "data_description": {
-          "voice": "Nur bei TTS-Engines mit Stimmenauswahl, z. B. Piper. Bietet die Engine keine Stimmen, das Feld leeren.",
-          "tts_engine": "Nach einem Wechsel der Engine speichern und die Optionen erneut öffnen – dann erscheint die passende Stimmenauswahl."
+          "voice": "Stimmen deiner TTS-Engine, z. B. Piper. Erscheint nur bei Engines mit Stimmenauswahl.",
+          "tts_engine": "Bei einem Wechsel der Engine wird die bisherige Stimme verworfen. Speichern und die Optionen erneut öffnen, um eine neue Stimme zu wählen."
         }
       }
     }

@@ -147,13 +147,17 @@ class VoiceAnnounceOptionsFlow(OptionsFlow):
     """Change defaults later."""
 
     async def async_step_init(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
-        if user_input is not None:
-            return self.async_create_entry(title="", data=user_input)
         current = dict(self.config_entry.options)
+        if user_input is not None:
+            data = dict(user_input)
+            # Stimmen gehoeren zur Engine: nach einem Wechsel die alte Stimme verwerfen
+            if data.get(CONF_TTS_ENGINE) != current.get(CONF_TTS_ENGINE):
+                data.pop(CONF_VOICE, None)
+            return self.async_create_entry(title="", data=data)
         voices = await _voices_for(self.hass, current)
-        # Feld nur zeigen, wenn die Engine Stimmen hat - oder noch eine Stimme
-        # eingetragen ist (z. B. nach Wechsel von Piper zu Google), damit man sie leeren kann
-        show_voice = bool(voices) or bool(current.get(CONF_VOICE))
+        # Stimmenfeld nur bei Engines mit Stimmen (z. B. Piper); bei Google gar nicht.
+        # Ist es ausgeblendet, faellt eine alte Stimme beim Speichern automatisch weg.
+        show_voice = bool(voices)
         return self.async_show_form(
             step_id="init", data_schema=_schema(current, voices, show_voice=show_voice)
         )

@@ -18,8 +18,8 @@
           "chime_pause_ms": "Pause between chime and announcement"
         },
         "data_description": {
-          "voice": "Only for TTS engines that offer voices, e.g. Piper. If the engine has no voices, clear this field.",
-          "tts_engine": "After changing the engine, save and reopen the options – the matching voice selection then appears."
+          "voice": "Voices of your TTS engine, e.g. Piper. Only shown for engines that offer voices.",
+          "tts_engine": "Changing the engine discards the previous voice. Save and reopen the options to pick a new one."
         }
       }
     },
@@ -45,8 +45,8 @@
           "chime_pause_ms": "Pause between chime and announcement"
         },
         "data_description": {
-          "voice": "Only for TTS engines that offer voices, e.g. Piper. If the engine has no voices, clear this field.",
-          "tts_engine": "After changing the engine, save and reopen the options – the matching voice selection then appears."
+          "voice": "Voices of your TTS engine, e.g. Piper. Only shown for engines that offer voices.",
+          "tts_engine": "Changing the engine discards the previous voice. Save and reopen the options to pick a new one."
         }
       }
     }

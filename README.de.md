@@ -34,7 +34,7 @@ Wer die Karte lieber in ein eigenes Dashboard setzt: Dashboard bearbeiten → *K
 
 ## Beta-Versionen
 
-Neue Funktionen erscheinen zuerst als Beta (z. B. `1.1.0b1`). HACS bietet sie nur an, wenn bei Voice Announce **„Beta-Versionen anzeigen“** eingeschaltet ist (Menü ⋮ → Erneut herunterladen). Alle anderen bleiben auf der neuesten stabilen Version. Zurück geht es dort über die Auswahl einer älteren Version.
+Neue Funktionen erscheinen zuerst als Beta (z. B. `1.1.0b1`). HACS schlägt sie nur als Update vor, wenn im Menü ⋮ von Voice Announce **„Vorabversionen einschließen“** eingeschaltet ist. Alle anderen bleiben auf der neuesten stabilen Version. Eine bestimmte Version installieren oder zurückgehen geht im selben Menü über **„Andere Version installieren“**.
 
 ## Installation
 

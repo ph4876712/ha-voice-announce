@@ -14,7 +14,8 @@
           "presets": "Quick buttons for the sidebar (one text per field)",
           "voice": "Voice (optional, e.g. de_DE-kerstin-low – see action “List voices”)",
           "chime_sound_voice": "Chime for voice messages (push-to-talk)",
-          "chime_sound_text": "Chime for text announcements and media"
+          "chime_sound_text": "Chime for text announcements and media",
+          "chime_pause_ms": "Pause between chime and announcement"
         }
       }
     },
@@ -36,7 +37,8 @@
           "presets": "Quick buttons for the sidebar (one text per field)",
           "voice": "Voice (optional, e.g. de_DE-kerstin-low – see action “List voices”)",
           "chime_sound_voice": "Chime for voice messages (push-to-talk)",
-          "chime_sound_text": "Chime for text announcements and media"
+          "chime_sound_text": "Chime for text announcements and media",
+          "chime_pause_ms": "Pause between chime and announcement"
         }
       }
     }

@@ -13,6 +13,7 @@ from homeassistant.helpers import selector
 from .audio import CHIMES, DEFAULT_CHIME_SOUND
 from .const import (
     CONF_CHIME,
+    CONF_CHIME_PAUSE,
     CONF_CHIME_TEXT,
     CONF_CHIME_VOICE,
     CONF_DEFAULT_TARGETS,
@@ -23,6 +24,7 @@ from .const import (
     CONF_VOICE,
     CONF_VOLUME,
     DEFAULT_CHIME,
+    DEFAULT_CHIME_PAUSE_MS,
     DEFAULT_PRESETS,
     DEFAULT_VOLUME,
     DOMAIN,
@@ -81,6 +83,14 @@ def _schema(current: dict[str, Any], voices: list[dict[str, str]] | None = None)
             vol.Required(
                 CONF_CHIME_TEXT, default=current.get(CONF_CHIME_TEXT, DEFAULT_CHIME_SOUND)
             ): _chime_selector(),
+            vol.Required(
+                CONF_CHIME_PAUSE, default=current.get(CONF_CHIME_PAUSE, DEFAULT_CHIME_PAUSE_MS)
+            ): selector.NumberSelector(
+                selector.NumberSelectorConfig(
+                    min=0, max=2000, step=50, unit_of_measurement="ms",
+                    mode=selector.NumberSelectorMode.SLIDER,
+                )
+            ),
             vol.Required(
                 CONF_SIDEBAR, default=current.get(CONF_SIDEBAR, True)
             ): selector.BooleanSelector(),

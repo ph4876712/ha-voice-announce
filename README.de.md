@@ -182,6 +182,8 @@ Im Ereignis stehen `kind` (`voice`, `tts`, `media` oder `replay`), `entity_id`, 
 
 Zum Probehören: Aktion **`voice_announce.play_chime`** mit `chime_sound` und Lautsprecher.
 
+Gong und Ansage kommen als **ein Clip** beim Lautsprecher an, auch bei Text-Ansagen: Voice Announce lässt die Ansage vorher erzeugen und setzt den Gong davor. So entsteht keine Lücke, während der Lautsprecher die Ansage abholt. Die Pause dazwischen stellst du in den Einstellungen unter **„Pause zwischen Gong und Ansage“** ein (Standard 150 ms). Klappt das Vorab-Erzeugen nicht, spielt die Integration Gong und Ansage wie früher nacheinander ab.
+
 In den Einstellungen der Integration legst du je einen Standard für **Sprachnachrichten** und für **Text-Ansagen** fest. Eine Ansage in einer Automation kann ihn mit `chime_sound` überschreiben:
 
 ```yaml

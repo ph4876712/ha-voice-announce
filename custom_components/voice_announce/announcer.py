@@ -21,6 +21,7 @@ from . import audio
 from .const import (
     CLIP_TTL_SECONDS,
     CONF_CHIME,
+    CONF_CHIME_PAUSE,
     CONF_CHIME_TEXT,
     CONF_CHIME_VOICE,
     CONF_DEFAULT_TARGETS,
@@ -29,6 +30,7 @@ from .const import (
     CONF_VOICE,
     CONF_VOLUME,
     DEFAULT_CHIME,
+    DEFAULT_CHIME_PAUSE_MS,
     DEFAULT_VOLUME,
     EVENT_FAILED,
     EVENT_SENT,
@@ -40,7 +42,7 @@ _LOGGER = logging.getLogger(__name__)
 
 CHIME_RATE = 24000
 CLIP_URL_VALIDITY = timedelta(minutes=5)  # signierte Clip-URLs laufen ab
-CHIME_PAUSE = 0.35  # kleine Luft zwischen Gong und Ansage
+TTS_FETCH_TIMEOUT = 20  # Sekunden, bis die TTS-Engine die Ansage geliefert haben muss
 SILENT_PEAK_DB = -50.0  # Spitzenpegel darunter = praktisch keine Stimme
 MAX_GAIN_DB = 30.0
 
@@ -159,6 +161,14 @@ class Announcer:
             volume = self._opts.get(CONF_VOLUME, DEFAULT_VOLUME)
         return None if volume is None else int(volume)
 
+    def _pause(self) -> float:
+        """Pause zwischen Gong und Ansage in Sekunden (Einstellung in ms)."""
+        try:
+            ms = float(self._opts.get(CONF_CHIME_PAUSE, DEFAULT_CHIME_PAUSE_MS))
+        except (TypeError, ValueError):
+            ms = DEFAULT_CHIME_PAUSE_MS
+        return max(0.0, min(ms, 5000.0)) / 1000
+
     def _chime(self, chime: bool | None, sound: str | None = None, kind: str = "text") -> str | None:
         """Name des Gongs oder None (kein Gong)."""
         if sound == "none":
@@ -270,13 +280,42 @@ class Announcer:
                 break
         if media_id is None:
             raise HomeAssistantError(f"TTS-Engine {engine} lehnt die Ansage ab: {last_err}")
+        use_chime = self._chime(chime, chime_sound, "text")
+        event_data = {"kind": "tts", "message": message, "source": source, "voice": used_voice}
+        if use_chime:
+            # Bevorzugt: Ansage vorab erzeugen und mit dem Gong zu EINER MP3 verbinden.
+            # So gibt es keine Luecke, waehrend Sonos die Ansage erst abholt.
+            merged = await self._merge_tts_with_chime(media_id, use_chime)
+            if merged is not None:
+                await self._announce(
+                    self.clip_url(merged), targets, volume, None, {**event_data, "merged": True}
+                )
+                return
         await self._announce(
             media_id,
             targets,
             volume,
-            separate_chime=self._chime(chime, chime_sound, "text"),
-            event_data={"kind": "tts", "message": message, "source": source, "voice": used_voice},
+            separate_chime=use_chime,
+            event_data=event_data,
         )
+
+    async def _merge_tts_with_chime(self, media_id: str, chime: str) -> str | None:
+        """TTS-Audio holen und mit Gong + Pause zu einem Clip verbinden. None = Fallback."""
+        from homeassistant.components.tts import async_get_media_source_audio
+
+        try:
+            _, data = await asyncio.wait_for(
+                async_get_media_source_audio(self.hass, media_id), timeout=TTS_FETCH_TIMEOUT
+            )
+        except Exception as err:  # noqa: BLE001 - Engine-Fehler, Timeout, Stream fehlt
+            _LOGGER.warning("TTS-Ansage konnte nicht vorab erzeugt werden (%s) - Gong separat", err)
+            return None
+        if not data:
+            return None
+        mp3, _ = await self._convert(data, with_chime=chime, pause=self._pause())
+        if mp3 is None:
+            return None
+        return self.clips.add(mp3, "audio/mpeg", "mp3")
 
     async def play_clip(
         self,
@@ -295,7 +334,7 @@ class Announcer:
         use_chime = self._chime(chime, chime_sound, "voice")
         separate_chime: str | None = None
         # Bevorzugt: Gong + Stimme mit ffmpeg zu EINER MP3 zusammenfuegen (ein Clip fuer Sonos)
-        mp3, stats = await self._convert(raw, with_chime=use_chime, normalize=True)
+        mp3, stats = await self._convert(raw, with_chime=use_chime, normalize=True, pause=self._pause())
         if mp3 is not None:
             raw, ext, mime = mp3, "mp3", "audio/mpeg"
         else:
@@ -409,11 +448,12 @@ class Announcer:
         }
 
     async def _convert(
-        self, raw: bytes, with_chime: str | None = None, normalize: bool = False
+        self, raw: bytes, with_chime: str | None = None, normalize: bool = False, pause: float = 0.0
     ) -> tuple[bytes | None, dict[str, Any]]:
         """Convert a recording to 44.1 kHz mono MP3 - the format every Sonos plays.
 
         - with_chime: put the built-in chime in front, so Sonos gets ONE clip
+        - pause: seconds of silence between chime and voice
         - normalize: measure the level and raise the peak to about -1 dB, gain
           capped at +30 dB and never applied to a (nearly) silent recording, so
           background noise is not pumped up
@@ -439,9 +479,10 @@ class Announcer:
                 chime_path = await self.hass.async_add_executor_job(
                     _chime_temp, with_chime
                 )
+                pad = f",apad=pad_dur={pause:.3f}" if pause > 0 else ""
                 cmd += [
                     "-i", chime_path, "-i", path, "-filter_complex",
-                    "[0:a]aformat=sample_rates=44100:channel_layouts=mono[c];"
+                    f"[0:a]aformat=sample_rates=44100:channel_layouts=mono{pad}[c];"
                     f"[1:a]{voice}[v];[c][v]concat=n=2:v=0:a=1[out]",
                     "-map", "[out]",
                 ]
@@ -487,7 +528,7 @@ class Announcer:
             async with self._lock:
                 if chime_url:
                     await self._play(entity_ids, chime_url, vol)
-                    await asyncio.sleep(audio.chime_duration(CHIME_RATE, separate_chime) + CHIME_PAUSE)
+                    await asyncio.sleep(audio.chime_duration(CHIME_RATE, separate_chime) + self._pause())
                 await self._play(entity_ids, media_content_id, vol)
         except Exception as err:
             _LOGGER.warning("Ansage fehlgeschlagen: %s", err)

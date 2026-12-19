@@ -14,7 +14,8 @@
           "presets": "Schnelltasten für die Seitenleiste (je Feld ein Text)",
           "voice": "Stimme (optional, z. B. de_DE-kerstin-low – Liste: Aktion „Stimmen anzeigen“)",
           "chime_sound_voice": "Gong für Sprachnachrichten (Push-to-Talk)",
-          "chime_sound_text": "Gong für Text-Ansagen und Medien"
+          "chime_sound_text": "Gong für Text-Ansagen und Medien",
+          "chime_pause_ms": "Pause zwischen Gong und Ansage"
         }
       }
     },
@@ -36,7 +37,8 @@
           "presets": "Schnelltasten für die Seitenleiste (je Feld ein Text)",
           "voice": "Stimme (optional, z. B. de_DE-kerstin-low – Liste: Aktion „Stimmen anzeigen“)",
           "chime_sound_voice": "Gong für Sprachnachrichten (Push-to-Talk)",
-          "chime_sound_text": "Gong für Text-Ansagen und Medien"
+          "chime_sound_text": "Gong für Text-Ansagen und Medien",
+          "chime_pause_ms": "Pause zwischen Gong und Ansage"
         }
       }
     }

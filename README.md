@@ -188,6 +188,8 @@ The sound names are German identifiers; use them exactly as listed.
 
 To preview a sound, run **`voice_announce.play_chime`** with `chime_sound` and a speaker.
 
+Chime and announcement reach the speaker as **one clip**, text announcements included: Voice Announce has the announcement generated first and puts the chime in front. That avoids a gap while the speaker fetches the announcement. Set the gap in the options under **“Pause between chime and announcement”** (default 150 ms). If generating in advance fails, chime and announcement are played one after the other as before.
+
 In the integration options you set one default for **voice messages** and one for **text announcements**. An announcement in an automation can override it with `chime_sound`:
 
 ```yaml

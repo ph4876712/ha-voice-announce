@@ -1,7 +1,7 @@
 """Constants for Voice Announce."""
 
 DOMAIN = "voice_announce"
-VERSION = "1.0.2"
+VERSION = "1.1.0"
 
 CONF_DEFAULT_TARGETS = "default_targets"
 CONF_VOLUME = "volume"
@@ -9,6 +9,7 @@ CONF_CHIME = "chime"
 CONF_CHIME_SOUND = "chime_sound"          # pro Aufruf
 CONF_CHIME_VOICE = "chime_sound_voice"   # Standard fuer Sprachnachrichten
 CONF_CHIME_TEXT = "chime_sound_text"     # Standard fuer Text-Ansagen/Medien
+CONF_CHIME_PAUSE = "chime_pause_ms"      # Pause zwischen Gong und Ansage
 CONF_TTS_ENGINE = "tts_engine"
 CONF_LANGUAGE = "language"
 CONF_VOICE = "voice"
@@ -21,6 +22,7 @@ PANEL_COMPONENT = "voice-announce-panel"
 
 DEFAULT_VOLUME = 35
 DEFAULT_CHIME = True
+DEFAULT_CHIME_PAUSE_MS = 150
 
 ATTR_MESSAGE = "message"
 ATTR_MEDIA_CONTENT_ID = "media_content_id"

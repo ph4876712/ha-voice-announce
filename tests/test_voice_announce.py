@@ -3,6 +3,7 @@ from unittest.mock import patch
 
 from pytest_homeassistant_custom_component.common import MockConfigEntry, async_mock_service, async_capture_events
 from homeassistant.core import HomeAssistant
+from homeassistant.exceptions import HomeAssistantError
 from homeassistant.setup import async_setup_component
 
 from custom_components.voice_announce import audio
@@ -466,3 +467,70 @@ async def test_no_blocking_calls_in_event_loop(hass, hass_client):
             await ann.play_clip(audio.build_wav(b"\x00\x10" * 2400, 24000), "audio/wav", chime_sound="hauch")
     assert seen, "nichts beobachtet"
     assert not [s for s in seen if s[1]], f"im Event-Loop: {seen}"
+
+
+def _sine_mp3(seconds: float = 1.0) -> bytes:
+    import subprocess
+    return subprocess.run(
+        ["ffmpeg", "-loglevel", "error", "-f", "lavfi", "-i", f"sine=frequency=440:duration={seconds}",
+         "-ar", "22050", "-ac", "1", "-f", "mp3", "pipe:1"],
+        check=True, capture_output=True,
+    ).stdout
+
+
+def _mp3_duration(data: bytes) -> float:
+    import subprocess, tempfile
+    with tempfile.NamedTemporaryFile(suffix=".mp3") as f:
+        f.write(data)
+        f.flush()
+        out = subprocess.run(
+            ["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", f.name],
+            check=True, capture_output=True, text=True,
+        ).stdout
+    return float(out.strip())
+
+
+async def test_say_merges_tts_and_chime_into_one_clip(hass):
+    """HVA-22: Gong + Pause + Ansage als EIN Clip, keine Luecke beim Abholen."""
+    await _setup(hass, tts_engine="tts.piper", chime_sound_text="ding_dong", chime_pause_ms=500)
+    announcer = hass.data[DOMAIN]
+    calls = async_mock_service(hass, "media_player", "play_media")
+    events = async_capture_events(hass, EVENT_SENT)
+    with patch("custom_components.voice_announce.announcer.asyncio.sleep") as sleep, \
+         patch("homeassistant.components.tts.media_source.generate_media_source_id", return_value="media-source://tts/x"), \
+         patch("homeassistant.components.tts.async_get_media_source_audio", return_value=("mp3", _sine_mp3(1.0))):
+        await hass.services.async_call(DOMAIN, "say", {"message": "Hallo", "volume": 20}, blocking=True)
+    assert len(calls) == 1  # nur noch ein Clip
+    url = calls[0].data["media_content_id"]
+    assert url.startswith("http://192.168.1.10:8123/api/voice_announce/clip/") and _p(url).endswith(".mp3")
+    assert "authSig=" in url  # auch der zusammengefuegte Clip nur ueber signierten Link
+    assert calls[0].data["extra"] == {"volume": 20}
+    sleep.assert_not_called()
+    token = _p(url).rsplit("/", 1)[1].split(".")[0]
+    dur = _mp3_duration(announcer.clips.get(token).data)
+    expected = audio.chime_duration(24000, "ding_dong") + 0.5 + 1.0
+    assert abs(dur - expected) < 0.15, (dur, expected)
+    await hass.async_block_till_done()
+    assert events[0].data["merged"] is True
+
+
+async def test_say_falls_back_to_separate_chime_with_configured_pause(hass):
+    await _setup(hass, tts_engine="tts.piper", chime_pause_ms=0)
+    calls = async_mock_service(hass, "media_player", "play_media")
+    with patch("custom_components.voice_announce.announcer.asyncio.sleep") as sleep, \
+         patch("homeassistant.components.tts.media_source.generate_media_source_id", return_value="media-source://tts/x"), \
+         patch("homeassistant.components.tts.async_get_media_source_audio", side_effect=HomeAssistantError("down")):
+        await hass.services.async_call(DOMAIN, "say", {"message": "Hallo"}, blocking=True)
+    assert len(calls) == 2
+    assert calls[1].data["media_content_id"] == "media-source://tts/x"
+    assert abs(sleep.call_args.args[0] - audio.chime_duration(24000, audio.DEFAULT_CHIME_SOUND)) < 0.01
+
+
+async def test_say_without_chime_is_not_merged(hass):
+    await _setup(hass, tts_engine="tts.piper", chime=False)
+    calls = async_mock_service(hass, "media_player", "play_media")
+    with patch("homeassistant.components.tts.media_source.generate_media_source_id", return_value="media-source://tts/x"), \
+         patch("homeassistant.components.tts.async_get_media_source_audio") as fetch:
+        await hass.services.async_call(DOMAIN, "say", {"message": "Hallo"}, blocking=True)
+    fetch.assert_not_called()
+    assert len(calls) == 1 and calls[0].data["media_content_id"] == "media-source://tts/x"

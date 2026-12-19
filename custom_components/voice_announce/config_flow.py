@@ -56,9 +56,20 @@ def _chime_selector():
     )
 
 
-def _schema(current: dict[str, Any], voices: list[dict[str, str]] | None = None) -> vol.Schema:
+def _schema(
+    current: dict[str, Any],
+    voices: list[dict[str, str]] | None = None,
+    show_voice: bool = True,
+) -> vol.Schema:
     """Build the form schema, pre-filled with current values."""
-    return vol.Schema(
+    fields = _fields(current, voices)
+    if not show_voice:
+        fields = {k: v for k, v in fields.items() if str(k) != CONF_VOICE}
+    return vol.Schema(fields)
+
+
+def _fields(current: dict[str, Any], voices: list[dict[str, str]] | None) -> dict:
+    return (
         {
             vol.Optional(
                 CONF_DEFAULT_TARGETS,
@@ -123,7 +134,8 @@ class VoiceAnnounceConfigFlow(ConfigFlow, domain=DOMAIN):
             return self.async_abort(reason="single_instance_allowed")
         if user_input is not None:
             return self.async_create_entry(title="Voice Announce", data={}, options=user_input)
-        return self.async_show_form(step_id="user", data_schema=_schema({}))
+        # Stimme erst in den Optionen: vorher ist die Engine noch nicht gewaehlt
+        return self.async_show_form(step_id="user", data_schema=_schema({}, show_voice=False))
 
     @staticmethod
     @callback
@@ -139,7 +151,12 @@ class VoiceAnnounceOptionsFlow(OptionsFlow):
             return self.async_create_entry(title="", data=user_input)
         current = dict(self.config_entry.options)
         voices = await _voices_for(self.hass, current)
-        return self.async_show_form(step_id="init", data_schema=_schema(current, voices))
+        # Feld nur zeigen, wenn die Engine Stimmen hat - oder noch eine Stimme
+        # eingetragen ist (z. B. nach Wechsel von Piper zu Google), damit man sie leeren kann
+        show_voice = bool(voices) or bool(current.get(CONF_VOICE))
+        return self.async_show_form(
+            step_id="init", data_schema=_schema(current, voices, show_voice=show_voice)
+        )
 
 
 async def _voices_for(hass, current: dict[str, Any]) -> list[dict[str, str]] | None:

@@ -12,10 +12,14 @@
           "language": "TTS-Sprache, z. B. de (Google) oder de_DE (Piper)",
           "sidebar_panel": "Seitenleisten-Eintrag „Durchsage“ anzeigen",
           "presets": "Schnelltasten für die Seitenleiste (je Feld ein Text)",
-          "voice": "Stimme (optional, z. B. de_DE-kerstin-low – Liste: Aktion „Stimmen anzeigen“)",
+          "voice": "Stimme",
           "chime_sound_voice": "Gong für Sprachnachrichten (Push-to-Talk)",
           "chime_sound_text": "Gong für Text-Ansagen und Medien",
           "chime_pause_ms": "Pause zwischen Gong und Ansage"
+        },
+        "data_description": {
+          "voice": "Nur bei TTS-Engines mit Stimmenauswahl, z. B. Piper. Bietet die Engine keine Stimmen, das Feld leeren.",
+          "tts_engine": "Nach einem Wechsel der Engine speichern und die Optionen erneut öffnen – dann erscheint die passende Stimmenauswahl."
         }
       }
     },
@@ -35,10 +39,14 @@
           "language": "TTS-Sprache, z. B. de (Google) oder de_DE (Piper)",
           "sidebar_panel": "Seitenleisten-Eintrag „Durchsage“ anzeigen",
           "presets": "Schnelltasten für die Seitenleiste (je Feld ein Text)",
-          "voice": "Stimme (optional, z. B. de_DE-kerstin-low – Liste: Aktion „Stimmen anzeigen“)",
+          "voice": "Stimme",
           "chime_sound_voice": "Gong für Sprachnachrichten (Push-to-Talk)",
           "chime_sound_text": "Gong für Text-Ansagen und Medien",
           "chime_pause_ms": "Pause zwischen Gong und Ansage"
+        },
+        "data_description": {
+          "voice": "Nur bei TTS-Engines mit Stimmenauswahl, z. B. Piper. Bietet die Engine keine Stimmen, das Feld leeren.",
+          "tts_engine": "Nach einem Wechsel der Engine speichern und die Optionen erneut öffnen – dann erscheint die passende Stimmenauswahl."
         }
       }
     }

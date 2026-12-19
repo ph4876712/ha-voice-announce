@@ -294,11 +294,10 @@ async def test_options_flow_voice_dropdown(hass):
         r = await hass.config_entries.options.async_init(entry.entry_id)
     field = [k for k in r["data_schema"].schema if str(k) == "voice"][0]
     assert isinstance(r["data_schema"].schema[field], sel.SelectSelector)
-    # ohne Stimmen (z. B. Google) bleibt es ein Textfeld
+    # ohne Stimmen (z. B. Google) wird das Feld ausgeblendet
     with patch("custom_components.voice_announce.announcer.async_list_voices", side_effect=Exception("keine")):
         r = await hass.config_entries.options.async_init(entry.entry_id)
-    field = [k for k in r["data_schema"].schema if str(k) == "voice"][0]
-    assert isinstance(r["data_schema"].schema[field], sel.TextSelector)
+    assert "voice" not in [str(k) for k in r["data_schema"].schema]
 
 
 def test_all_chimes_render():
@@ -534,3 +533,32 @@ async def test_say_without_chime_is_not_merged(hass):
         await hass.services.async_call(DOMAIN, "say", {"message": "Hallo"}, blocking=True)
     fetch.assert_not_called()
     assert len(calls) == 1 and calls[0].data["media_content_id"] == "media-source://tts/x"
+
+
+async def test_voice_field_hidden_without_voices(hass):
+    from unittest.mock import AsyncMock, patch as _patch
+
+    from custom_components.voice_announce.config_flow import _schema
+
+    # Ersteinrichtung: kein Stimmenfeld (Engine noch nicht gewaehlt)
+    assert "voice" not in [str(k) for k in _schema({}, show_voice=False).schema]
+
+    entry = await _setup(hass, tts_engine="tts.google_translate_de")
+    vl = "custom_components.voice_announce.announcer.async_list_voices"
+    # Engine ohne Stimmen, keine Stimme eingetragen -> ausgeblendet
+    with _patch(vl, AsyncMock(return_value={"voices": {}})):
+        r = await hass.config_entries.options.async_init(entry.entry_id)
+    assert "voice" not in [str(k) for k in r["data_schema"].schema]
+    # Engine mit Stimmen -> Auswahl sichtbar
+    with _patch(vl, AsyncMock(return_value={"voices": {"de_DE": [{"id": "de_DE-thorsten-medium", "name": "Thorsten"}]}})):
+        r = await hass.config_entries.options.async_init(entry.entry_id)
+    assert "voice" in [str(k) for k in r["data_schema"].schema]
+
+
+async def test_voice_field_kept_to_clear_old_voice(hass):
+    from unittest.mock import AsyncMock, patch as _patch
+
+    entry = await _setup(hass, tts_engine="tts.google_translate_de", voice="de_DE-kerstin-low")
+    with _patch("custom_components.voice_announce.announcer.async_list_voices", AsyncMock(return_value={"voices": {}})):
+        r = await hass.config_entries.options.async_init(entry.entry_id)
+    assert "voice" in [str(k) for k in r["data_schema"].schema]

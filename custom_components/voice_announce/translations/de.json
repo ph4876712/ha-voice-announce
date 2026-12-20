@@ -49,10 +49,12 @@
           "presets": "Schnelltasten für die Seitenleiste (je Feld ein Text)",
           "chime_sound_voice": "Gong für Sprachnachrichten (Push-to-Talk)",
           "chime_sound_text": "Gong für Text-Ansagen und Medien",
-          "chime_pause_ms": "Pause zwischen Gong und Ansage"
+          "chime_pause_ms": "Pause zwischen Gong und Ansage",
+          "voice": "Stimme"
         },
         "data_description": {
-          "tts_engine": "Gibt es für die Engine Stimmen (z. B. Piper), wählst du sie im nächsten Schritt."
+          "tts_engine": "Wechselst du die Engine, wählst du die Stimme im nächsten Schritt.",
+          "voice": "Stimmen der aktuellen TTS-Engine. Leer lassen für die Standardstimme."
         }
       },
       "voice": {

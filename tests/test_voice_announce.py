@@ -566,14 +566,33 @@ async def test_engine_without_voices_saves_directly(hass):
     assert "voice" not in entry.options
 
 
-async def test_same_engine_suggests_current_voice_and_allows_clearing(hass):
+async def test_same_engine_voice_in_same_window(hass):
+    """Engine bleibt gleich: Sprecher direkt im Optionsfenster waehlen, OK speichert sofort."""
+    from homeassistant.helpers import selector as sel
+
     entry = await _setup(hass, tts_engine="tts.piper", language="de_DE", voice="de_DE-kerstin-low")
     with patch("custom_components.voice_announce.announcer.async_list_voices", side_effect=_voices_by_engine):
         r = await hass.config_entries.options.async_init(entry.entry_id)
+        field = [k for k in r["data_schema"].schema if str(k) == "voice"][0]
+        assert isinstance(r["data_schema"].schema[field], sel.SelectSelector)
+        assert field.description["suggested_value"] == "de_DE-kerstin-low"
+        r = await hass.config_entries.options.async_configure(
+            r["flow_id"], {**entry.options, "voice": "de_DE-thorsten-medium"})
+        assert r["type"] == "create_entry"  # kein zweiter Schritt
+        assert entry.options["voice"] == "de_DE-thorsten-medium"
+        # Leeren im selben Fenster -> Standardstimme
+        r = await hass.config_entries.options.async_init(entry.entry_id)
         r = await hass.config_entries.options.async_configure(
             r["flow_id"], {k: v for k, v in entry.options.items() if k != "voice"})
-        field = [k for k in r["data_schema"].schema if str(k) == "voice"][0]
-        assert field.description["suggested_value"] == "de_DE-kerstin-low"
-        r = await hass.config_entries.options.async_configure(r["flow_id"], {})  # geleert
     assert r["type"] == "create_entry" and "voice" not in entry.options
 
+
+async def test_engine_change_ignores_old_window_voice_and_shows_name(hass):
+    hass.states.async_set("tts.piper", "unknown", {"friendly_name": "Piper"})
+    entry = await _setup(hass, tts_engine="tts.google_translate_de", language="de")
+    with patch("custom_components.voice_announce.announcer.async_list_voices", side_effect=_voices_by_engine):
+        r = await hass.config_entries.options.async_init(entry.entry_id)
+        r = await hass.config_entries.options.async_configure(
+            r["flow_id"], {**entry.options, "tts_engine": "tts.piper", "language": "de_DE"})
+    assert r["step_id"] == "voice"
+    assert r["description_placeholders"]["engine"] == "Piper"

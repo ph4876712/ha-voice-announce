@@ -12,14 +12,22 @@
           "language": "TTS language, e.g. de (Google) or de_DE (Piper)",
           "sidebar_panel": "Show “Durchsage” in the sidebar",
           "presets": "Quick buttons for the sidebar (one text per field)",
-          "voice": "Voice",
           "chime_sound_voice": "Chime for voice messages (push-to-talk)",
           "chime_sound_text": "Chime for text announcements and media",
           "chime_pause_ms": "Pause between chime and announcement"
         },
         "data_description": {
-          "voice": "Voices of your TTS engine, e.g. Piper. Only shown for engines that offer voices.",
-          "tts_engine": "Changing the engine discards the previous voice. Save and reopen the options to pick a new one."
+          "tts_engine": "If the engine offers voices (e.g. Piper), you pick one in the next step."
+        }
+      },
+      "voice": {
+        "title": "Voice",
+        "description": "Voices of {engine}. Leave empty for the default voice.",
+        "data": {
+          "voice": "Voice"
+        },
+        "data_description": {
+          "voice": "Shows the voices of the TTS engine you just chose."
         }
       }
     },
@@ -39,14 +47,22 @@
           "language": "TTS language, e.g. de (Google) or de_DE (Piper)",
           "sidebar_panel": "Show “Durchsage” in the sidebar",
           "presets": "Quick buttons for the sidebar (one text per field)",
-          "voice": "Voice",
           "chime_sound_voice": "Chime for voice messages (push-to-talk)",
           "chime_sound_text": "Chime for text announcements and media",
           "chime_pause_ms": "Pause between chime and announcement"
         },
         "data_description": {
-          "voice": "Voices of your TTS engine, e.g. Piper. Only shown for engines that offer voices.",
-          "tts_engine": "Changing the engine discards the previous voice. Save and reopen the options to pick a new one."
+          "tts_engine": "If the engine offers voices (e.g. Piper), you pick one in the next step."
+        }
+      },
+      "voice": {
+        "title": "Voice",
+        "description": "Voices of {engine}. Leave empty for the default voice.",
+        "data": {
+          "voice": "Voice"
+        },
+        "data_description": {
+          "voice": "Shows the voices of the TTS engine you just chose."
         }
       }
     }

@@ -12,14 +12,22 @@
           "language": "TTS-Sprache, z. B. de (Google) oder de_DE (Piper)",
           "sidebar_panel": "Seitenleisten-Eintrag „Durchsage“ anzeigen",
           "presets": "Schnelltasten für die Seitenleiste (je Feld ein Text)",
-          "voice": "Stimme",
           "chime_sound_voice": "Gong für Sprachnachrichten (Push-to-Talk)",
           "chime_sound_text": "Gong für Text-Ansagen und Medien",
           "chime_pause_ms": "Pause zwischen Gong und Ansage"
         },
         "data_description": {
-          "voice": "Stimmen deiner TTS-Engine, z. B. Piper. Erscheint nur bei Engines mit Stimmenauswahl.",
-          "tts_engine": "Bei einem Wechsel der Engine wird die bisherige Stimme verworfen. Speichern und die Optionen erneut öffnen, um eine neue Stimme zu wählen."
+          "tts_engine": "Gibt es für die Engine Stimmen (z. B. Piper), wählst du sie im nächsten Schritt."
+        }
+      },
+      "voice": {
+        "title": "Stimme",
+        "description": "Stimmen von {engine}. Leer lassen für die Standardstimme.",
+        "data": {
+          "voice": "Stimme"
+        },
+        "data_description": {
+          "voice": "Die Auswahl zeigt die Stimmen der gerade gewählten TTS-Engine."
         }
       }
     },
@@ -39,14 +47,22 @@
           "language": "TTS-Sprache, z. B. de (Google) oder de_DE (Piper)",
           "sidebar_panel": "Seitenleisten-Eintrag „Durchsage“ anzeigen",
           "presets": "Schnelltasten für die Seitenleiste (je Feld ein Text)",
-          "voice": "Stimme",
           "chime_sound_voice": "Gong für Sprachnachrichten (Push-to-Talk)",
           "chime_sound_text": "Gong für Text-Ansagen und Medien",
           "chime_pause_ms": "Pause zwischen Gong und Ansage"
         },
         "data_description": {
-          "voice": "Stimmen deiner TTS-Engine, z. B. Piper. Erscheint nur bei Engines mit Stimmenauswahl.",
-          "tts_engine": "Bei einem Wechsel der Engine wird die bisherige Stimme verworfen. Speichern und die Optionen erneut öffnen, um eine neue Stimme zu wählen."
+          "tts_engine": "Gibt es für die Engine Stimmen (z. B. Piper), wählst du sie im nächsten Schritt."
+        }
+      },
+      "voice": {
+        "title": "Stimme",
+        "description": "Stimmen von {engine}. Leer lassen für die Standardstimme.",
+        "data": {
+          "voice": "Stimme"
+        },
+        "data_description": {
+          "voice": "Die Auswahl zeigt die Stimmen der gerade gewählten TTS-Engine."
         }
       }
     }

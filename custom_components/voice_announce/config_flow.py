@@ -157,7 +157,7 @@ class _VoiceStepMixin:
         return self.async_show_form(
             step_id=step_id,
             data_schema=_voice_schema(voices, self._old_voice),
-            description_placeholders={"engine": str(data.get(CONF_TTS_ENGINE) or "")},
+            description_placeholders={"engine": _engine_name(self.hass, data.get(CONF_TTS_ENGINE))},
         )
 
     def _with_voice(self, user_input: dict[str, Any]) -> dict[str, Any]:
@@ -197,17 +197,37 @@ class VoiceAnnounceOptionsFlow(_VoiceStepMixin, OptionsFlow):
     async def async_step_init(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
         current = dict(self.config_entry.options)
         if user_input is not None:
-            # Stimme nur vorschlagen, wenn die Engine gleich geblieben ist
-            same_engine = user_input.get(CONF_TTS_ENGINE) == current.get(CONF_TTS_ENGINE)
-            self._old_voice = current.get(CONF_VOICE) if same_engine else None
+            same_engine = user_input.get(CONF_TTS_ENGINE) == current.get(
+                CONF_TTS_ENGINE
+            ) and user_input.get(CONF_LANGUAGE) == current.get(CONF_LANGUAGE)
+            if same_engine:
+                # Stimme kam direkt aus diesem Fenster (oder Engine hat keine) -> speichern
+                data = dict(user_input)
+                if not data.get(CONF_VOICE):
+                    data.pop(CONF_VOICE, None)
+                return self._finish(data)
+            # Engine/Sprache gewechselt: Stimmenliste im Fenster gehoerte zur alten Engine
+            self._old_voice = None
             return await self._continue_with_voice(user_input, "voice")
-        return self.async_show_form(step_id="init", data_schema=_schema(current, show_voice=False))
+        # Stimmen der aktuellen Engine direkt im Fenster (kein Feld, wenn sie keine hat)
+        voices = await _voices_for(self.hass, current)
+        return self.async_show_form(
+            step_id="init", data_schema=_schema(current, voices, show_voice=bool(voices))
+        )
 
     async def async_step_voice(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
         return self._finish(self._with_voice(user_input or {}))
 
     def _finish(self, data: dict[str, Any]) -> ConfigFlowResult:
         return self.async_create_entry(title="", data=data)
+
+
+def _engine_name(hass, engine: str | None) -> str:
+    """Readable engine name (friendly name) instead of the entity id."""
+    if not engine:
+        return ""
+    state = hass.states.get(engine)
+    return (state.name if state else None) or engine
 
 
 async def _voices_for(hass, current: dict[str, Any]) -> list[dict[str, str]] | None:

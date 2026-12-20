@@ -49,10 +49,12 @@
           "presets": "Quick buttons for the sidebar (one text per field)",
           "chime_sound_voice": "Chime for voice messages (push-to-talk)",
           "chime_sound_text": "Chime for text announcements and media",
-          "chime_pause_ms": "Pause between chime and announcement"
+          "chime_pause_ms": "Pause between chime and announcement",
+          "voice": "Voice"
         },
         "data_description": {
-          "tts_engine": "If the engine offers voices (e.g. Piper), you pick one in the next step."
+          "tts_engine": "If you change the engine, you pick the voice in the next step.",
+          "voice": "Voices of the current TTS engine. Leave empty for the default voice."
         }
       },
       "voice": {

@@ -285,21 +285,6 @@ async def test_unknown_speaker_is_reported(hass):
         )
 
 
-async def test_options_flow_voice_dropdown(hass):
-    from homeassistant.helpers import selector as sel
-    entry = await _setup(hass, tts_engine="tts.piper", language="de_DE")
-    fake = {"engine": "tts.piper", "languages": ["de_DE"], "voices": {"de_DE": [
-        {"id": "de_DE-kerstin-medium", "name": "kerstin (medium)"}, {"id": "de_DE-thorsten-high", "name": "thorsten (high)"}]}}
-    with patch("custom_components.voice_announce.announcer.async_list_voices", return_value=fake):
-        r = await hass.config_entries.options.async_init(entry.entry_id)
-    field = [k for k in r["data_schema"].schema if str(k) == "voice"][0]
-    assert isinstance(r["data_schema"].schema[field], sel.SelectSelector)
-    # ohne Stimmen (z. B. Google) wird das Feld ausgeblendet
-    with patch("custom_components.voice_announce.announcer.async_list_voices", side_effect=Exception("keine")):
-        r = await hass.config_entries.options.async_init(entry.entry_id)
-    assert "voice" not in [str(k) for k in r["data_schema"].schema]
-
-
 def test_all_chimes_render():
     for name in audio.CHIMES:
         pcm = audio.chime_pcm(24000, 1, name)
@@ -535,55 +520,60 @@ async def test_say_without_chime_is_not_merged(hass):
     assert len(calls) == 1 and calls[0].data["media_content_id"] == "media-source://tts/x"
 
 
-async def test_voice_field_hidden_without_voices(hass):
-    from unittest.mock import AsyncMock, patch as _patch
+PIPER = {"engine": "tts.piper", "languages": ["de_DE"], "voices": {"de_DE": [
+    {"id": "de_DE-kerstin-low", "name": "Kerstin"}, {"id": "de_DE-thorsten-medium", "name": "Thorsten"}]}}
 
-    from custom_components.voice_announce.config_flow import _schema
 
-    # Ersteinrichtung: kein Stimmenfeld (Engine noch nicht gewaehlt)
-    assert "voice" not in [str(k) for k in _schema({}, show_voice=False).schema]
+async def _voices_by_engine(hass, engine, language=None):
+    if engine == "tts.piper":
+        return PIPER
+    raise Exception("keine Stimmen")
 
-    entry = await _setup(hass, tts_engine="tts.google_translate_de")
-    vl = "custom_components.voice_announce.announcer.async_list_voices"
-    # Engine ohne Stimmen, keine Stimme eingetragen -> ausgeblendet
-    with _patch(vl, AsyncMock(return_value={"voices": {}})):
+
+def _keys(r):
+    return [str(k) for k in r["data_schema"].schema]
+
+
+async def test_voice_step_follows_engine_choice(hass):
+    """Engine waehlen -> direkt im naechsten Schritt deren Stimmen, ohne Speichern und neu Oeffnen."""
+    from homeassistant.helpers import selector as sel
+
+    entry = await _setup(hass, tts_engine="tts.google_translate_de", language="de")
+    with patch("custom_components.voice_announce.announcer.async_list_voices", side_effect=_voices_by_engine):
         r = await hass.config_entries.options.async_init(entry.entry_id)
-    assert "voice" not in [str(k) for k in r["data_schema"].schema]
-    # Engine mit Stimmen -> Auswahl sichtbar
-    with _patch(vl, AsyncMock(return_value={"voices": {"de_DE": [{"id": "de_DE-thorsten-medium", "name": "Thorsten"}]}})):
-        r = await hass.config_entries.options.async_init(entry.entry_id)
-    assert "voice" in [str(k) for k in r["data_schema"].schema]
-
-
-async def test_old_voice_dropped(hass):
-    from unittest.mock import AsyncMock, patch as _patch
-
-    vl = "custom_components.voice_announce.announcer.async_list_voices"
-    piper = {"voices": {"de_DE": [{"id": "de_DE-kerstin-low", "name": "Kerstin"}]}}
-    # 1. Engine-Wechsel Piper -> Google: Stimme faellt beim Speichern weg
-    entry = await _setup(hass, tts_engine="tts.piper", voice="de_DE-kerstin-low")
-    with _patch(vl, AsyncMock(return_value=piper)):
-        r = await hass.config_entries.options.async_init(entry.entry_id)
-    keys = {str(k) for k in r["data_schema"].schema}
-    assert "voice" in keys
-    form = {**entry.options, "tts_engine": "tts.google_translate_de", "voice": "de_DE-kerstin-low"}
-    with _patch(vl, AsyncMock(return_value={"voices": {}})):
-        r = await hass.config_entries.options.async_configure(r["flow_id"], form)
-    assert "voice" not in entry.options and entry.options["tts_engine"] == "tts.google_translate_de"
-
-    # 2. Gleiche Engine ohne Stimmen, alte Stimme noch gespeichert: Feld fehlt -> weg nach Speichern
-    hass.config_entries.async_update_entry(entry, options={**entry.options, "voice": "de_DE-kerstin-low"})
-    with _patch(vl, AsyncMock(return_value={"voices": {}})):
-        r = await hass.config_entries.options.async_init(entry.entry_id)
-        assert "voice" not in {str(k) for k in r["data_schema"].schema}
+        assert r["step_id"] == "init" and "voice" not in _keys(r)
         r = await hass.config_entries.options.async_configure(
-            r["flow_id"], {k: v for k, v in entry.options.items() if k != "voice"})
+            r["flow_id"], {**entry.options, "tts_engine": "tts.piper", "language": "de_DE"})
+        assert r["type"] == "form" and r["step_id"] == "voice"
+        field = [k for k in r["data_schema"].schema if str(k) == "voice"][0]
+        assert isinstance(r["data_schema"].schema[field], sel.SelectSelector)
+        opts = [o["value"] for o in r["data_schema"].schema[field].config["options"]]
+        assert opts == ["de_DE-kerstin-low", "de_DE-thorsten-medium"]
+        assert field.description["suggested_value"] is None  # Engine gewechselt: keine Altstimme
+        r = await hass.config_entries.options.async_configure(r["flow_id"], {"voice": "de_DE-thorsten-medium"})
+    assert r["type"] == "create_entry"
+    assert entry.options["tts_engine"] == "tts.piper" and entry.options["voice"] == "de_DE-thorsten-medium"
+
+
+async def test_engine_without_voices_saves_directly(hass):
+    entry = await _setup(hass, tts_engine="tts.piper", voice="de_DE-kerstin-low")
+    with patch("custom_components.voice_announce.announcer.async_list_voices", side_effect=_voices_by_engine):
+        r = await hass.config_entries.options.async_init(entry.entry_id)
+        r = await hass.config_entries.options.async_configure(
+            r["flow_id"], {**{k: v for k, v in entry.options.items() if k != "voice"},
+                           "tts_engine": "tts.google_translate_de"})
+    assert r["type"] == "create_entry"  # kein Stimmen-Schritt bei Google
     assert "voice" not in entry.options
 
-    # 3. Gleiche Engine mit Stimmen: Stimme bleibt
-    hass.config_entries.async_update_entry(entry, options={**entry.options, "tts_engine": "tts.piper"})
-    with _patch(vl, AsyncMock(return_value=piper)):
+
+async def test_same_engine_suggests_current_voice_and_allows_clearing(hass):
+    entry = await _setup(hass, tts_engine="tts.piper", language="de_DE", voice="de_DE-kerstin-low")
+    with patch("custom_components.voice_announce.announcer.async_list_voices", side_effect=_voices_by_engine):
         r = await hass.config_entries.options.async_init(entry.entry_id)
         r = await hass.config_entries.options.async_configure(
-            r["flow_id"], {**entry.options, "voice": "de_DE-kerstin-low"})
-    assert entry.options["voice"] == "de_DE-kerstin-low"
+            r["flow_id"], {k: v for k, v in entry.options.items() if k != "voice"})
+        field = [k for k in r["data_schema"].schema if str(k) == "voice"][0]
+        assert field.description["suggested_value"] == "de_DE-kerstin-low"
+        r = await hass.config_entries.options.async_configure(r["flow_id"], {})  # geleert
+    assert r["type"] == "create_entry" and "voice" not in entry.options
+

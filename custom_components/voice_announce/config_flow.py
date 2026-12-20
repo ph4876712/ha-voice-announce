@@ -124,7 +124,50 @@ def _fields(current: dict[str, Any], voices: list[dict[str, str]] | None) -> dic
     )
 
 
-class VoiceAnnounceConfigFlow(ConfigFlow, domain=DOMAIN):
+def _voice_schema(voices: list[dict[str, str]], current_voice: str | None) -> vol.Schema:
+    """Second step: only the voice, with the voices of the engine just chosen."""
+    ids = {v["id"] for v in voices}
+    suggested = current_voice if current_voice in ids else None
+    return vol.Schema(
+        {
+            vol.Optional(CONF_VOICE, description={"suggested_value": suggested}): _voice_selector(
+                voices
+            )
+        }
+    )
+
+
+class _VoiceStepMixin:
+    """Nach der Engine-Auswahl direkt die passenden Stimmen anbieten (eigener Schritt).
+
+    HA-Formulare laden sich nicht neu, wenn sich ein Feld aendert. Deshalb kommt die
+    Stimme in einen zweiten Schritt, der die Stimmen der gerade gewaehlten Engine zeigt.
+    """
+
+    _data: dict[str, Any]
+    _old_voice: str | None = None
+
+    async def _continue_with_voice(self, data: dict[str, Any], step_id: str):
+        data = dict(data)
+        data.pop(CONF_VOICE, None)
+        self._data = data
+        voices = await _voices_for(self.hass, data)
+        if not voices:  # z. B. Google: keine Stimmen -> fertig
+            return self._finish(data)
+        return self.async_show_form(
+            step_id=step_id,
+            data_schema=_voice_schema(voices, self._old_voice),
+            description_placeholders={"engine": str(data.get(CONF_TTS_ENGINE) or "")},
+        )
+
+    def _with_voice(self, user_input: dict[str, Any]) -> dict[str, Any]:
+        data = dict(self._data)
+        if user_input.get(CONF_VOICE):
+            data[CONF_VOICE] = user_input[CONF_VOICE]
+        return data
+
+
+class VoiceAnnounceConfigFlow(_VoiceStepMixin, ConfigFlow, domain=DOMAIN):
     """Handle the initial setup."""
 
     VERSION = 1
@@ -133,9 +176,14 @@ class VoiceAnnounceConfigFlow(ConfigFlow, domain=DOMAIN):
         if self._async_current_entries():
             return self.async_abort(reason="single_instance_allowed")
         if user_input is not None:
-            return self.async_create_entry(title="Voice Announce", data={}, options=user_input)
-        # Stimme erst in den Optionen: vorher ist die Engine noch nicht gewaehlt
+            return await self._continue_with_voice(user_input, "voice")
         return self.async_show_form(step_id="user", data_schema=_schema({}, show_voice=False))
+
+    async def async_step_voice(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        return self._finish(self._with_voice(user_input or {}))
+
+    def _finish(self, data: dict[str, Any]) -> ConfigFlowResult:
+        return self.async_create_entry(title="Voice Announce", data={}, options=data)
 
     @staticmethod
     @callback
@@ -143,24 +191,23 @@ class VoiceAnnounceConfigFlow(ConfigFlow, domain=DOMAIN):
         return VoiceAnnounceOptionsFlow()
 
 
-class VoiceAnnounceOptionsFlow(OptionsFlow):
+class VoiceAnnounceOptionsFlow(_VoiceStepMixin, OptionsFlow):
     """Change defaults later."""
 
     async def async_step_init(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
         current = dict(self.config_entry.options)
         if user_input is not None:
-            data = dict(user_input)
-            # Stimmen gehoeren zur Engine: nach einem Wechsel die alte Stimme verwerfen
-            if data.get(CONF_TTS_ENGINE) != current.get(CONF_TTS_ENGINE):
-                data.pop(CONF_VOICE, None)
-            return self.async_create_entry(title="", data=data)
-        voices = await _voices_for(self.hass, current)
-        # Stimmenfeld nur bei Engines mit Stimmen (z. B. Piper); bei Google gar nicht.
-        # Ist es ausgeblendet, faellt eine alte Stimme beim Speichern automatisch weg.
-        show_voice = bool(voices)
-        return self.async_show_form(
-            step_id="init", data_schema=_schema(current, voices, show_voice=show_voice)
-        )
+            # Stimme nur vorschlagen, wenn die Engine gleich geblieben ist
+            same_engine = user_input.get(CONF_TTS_ENGINE) == current.get(CONF_TTS_ENGINE)
+            self._old_voice = current.get(CONF_VOICE) if same_engine else None
+            return await self._continue_with_voice(user_input, "voice")
+        return self.async_show_form(step_id="init", data_schema=_schema(current, show_voice=False))
+
+    async def async_step_voice(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        return self._finish(self._with_voice(user_input or {}))
+
+    def _finish(self, data: dict[str, Any]) -> ConfigFlowResult:
+        return self.async_create_entry(title="", data=data)
 
 
 async def _voices_for(hass, current: dict[str, Any]) -> list[dict[str, str]] | None:

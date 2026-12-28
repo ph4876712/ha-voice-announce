@@ -47,7 +47,7 @@ class UploadView(HomeAssistantView):
         if content_type and content_type.startswith("multipart/"):
             raw = await _read_multipart(request)
         else:
-            raw = await request.content.read(MAX_UPLOAD_BYTES + 1)
+            raw = await _read_body(request)
         if not raw:
             return self.json_message("Keine Audiodaten erhalten", HTTPStatus.BAD_REQUEST)
         if len(raw) > MAX_UPLOAD_BYTES:
@@ -81,6 +81,21 @@ class UploadView(HomeAssistantView):
         except HomeAssistantError as err:
             return self.json_message(str(err), HTTPStatus.BAD_GATEWAY)
         return self.json({"ok": True, **info})
+
+
+async def _read_body(request: web.Request) -> bytes:
+    """Read the whole raw body in chunks.
+
+    StreamReader.read(n) returns as soon as some data is buffered, so a recording
+    arriving in several pieces (slow Wi-Fi, reverse proxy) would be cut off.
+    Stops one chunk past MAX_UPLOAD_BYTES so the caller can answer 413.
+    """
+    data = bytearray()
+    async for chunk in request.content.iter_chunked(65536):
+        data += chunk
+        if len(data) > MAX_UPLOAD_BYTES:
+            break
+    return bytes(data)
 
 
 async def _read_multipart(request: web.Request) -> bytes:

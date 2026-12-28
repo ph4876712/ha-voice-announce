@@ -466,3 +466,45 @@ async def test_no_blocking_calls_in_event_loop(hass, hass_client):
             await ann.play_clip(audio.build_wav(b"\x00\x10" * 2400, 24000), "audio/wav", chime_sound="hauch")
     assert seen, "nichts beobachtet"
     assert not [s for s in seen if s[1]], f"im Event-Loop: {seen}"
+
+
+async def test_upload_in_several_pieces_is_read_completely(hass, hass_client):
+    """Body kommt in mehreren Stuecken (langsames WLAN, Proxy): alles muss ankommen."""
+    import asyncio as _asyncio
+    from unittest.mock import AsyncMock, patch as _patch
+
+    await _setup(hass)
+    wav = audio.build_wav(b"\x00\x10" * 24000 * 3, 24000)  # ~144 kB
+    pieces = [wav[i:i + 10000] for i in range(0, len(wav), 10000)]
+
+    async def slow_body():
+        for p in pieces:
+            yield p
+            await _asyncio.sleep(0.01)  # Stuecke einzeln ankommen lassen
+
+    play = AsyncMock(return_value={"ok": True})
+    with _patch.object(type(hass.data[DOMAIN]), "play_clip", play):
+        client = await hass_client()
+        r = await client.post("/api/voice_announce/upload", data=slow_body(),
+                              headers={"Content-Type": "audio/wav"})
+    assert r.status == 200, await r.text()
+    assert len(pieces) > 5
+    assert play.call_args.args[0] == wav  # vollstaendig, nicht nur das erste Stueck
+
+
+async def test_upload_too_large_is_rejected(hass, hass_client):
+    import asyncio as _asyncio
+    from unittest.mock import patch as _patch
+
+    await _setup(hass)
+
+    async def body():
+        for _ in range(5):
+            yield b"\x00" * 4000
+            await _asyncio.sleep(0)
+
+    with _patch("custom_components.voice_announce.http.MAX_UPLOAD_BYTES", 10000):
+        client = await hass_client()
+        r = await client.post("/api/voice_announce/upload", data=body(),
+                              headers={"Content-Type": "audio/wav"})
+    assert r.status == 413
